@@ -5,7 +5,7 @@
 [![Live Demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://medsync-agents.streamlit.app)
 &nbsp;&nbsp;![Python](https://img.shields.io/badge/Python-3.11-blue)
 &nbsp;&nbsp;![CrewAI](https://img.shields.io/badge/CrewAI-Multi--Agent-orange)
-&nbsp;&nbsp;![MIMIC-III](https://img.shields.io/badge/Data-MIMIC--III-green)
+&nbsp;&nbsp;![MIMIC-III Demo](https://img.shields.io/badge/Data-MIMIC--III%20Demo-green)
 
 > 👉 **[Try the Live Demo →](https://medsync-agents.streamlit.app)**
 
@@ -17,7 +17,7 @@ Clinical AI systems face a fundamental trust barrier: **the Black Box problem**.
 
 MedSync-Agents solves this by combining **multi-agent specialization** (each agent has a clearly defined clinical role) with a **Human-in-the-Loop safety checkpoint** that pauses AI execution for human review before any final decision is made.
 
-Built on **99 de-identified patients** from the [MIMIC-III Clinical Database](https://physionet.org/content/mimiciii/1.4/) (Beth Israel Deaconess Medical Center).
+Built on **99 de-identified patients** from the [MIMIC-III Clinical Database Demo](https://physionet.org/content/mimiciii-demo/1.4/), the open-access subset of MIMIC-III (Beth Israel Deaconess Medical Center).
 
 ---
 
@@ -92,7 +92,7 @@ app.py                       # Streamlit dashboard + HITL State Machine
 │   └── medical_tools.py     # MIMIC-III data tools (vitals, history, meds)
 ├── data/
 │   ├── mimic_loader.py      # Dynamic patient data loader
-│   ├── ADMISSIONS.csv       # 99 de-identified admission records
+│   ├── ADMISSIONS.csv       # 129 de-identified admissions (100 patients)
 │   ├── PATIENTS.csv         # Patient demographics
 │   └── processed/           # Per-patient vitals (99 files)
 └── pages/
@@ -108,7 +108,7 @@ app.py                       # Streamlit dashboard + HITL State Machine
 | **AI Orchestration** | [CrewAI](https://crewai.com) + [LangChain](https://langchain.com) |
 | **LLM** | OpenAI GPT-4o-mini |
 | **Frontend** | [Streamlit](https://streamlit.io) + Plotly |
-| **Clinical Data** | [MIMIC-III](https://physionet.org/content/mimiciii/1.4/) (PhysioNet) |
+| **Clinical Data** | [MIMIC-III Demo](https://physionet.org/content/mimiciii-demo/1.4/) (PhysioNet) |
 | **Deployment** | Streamlit Community Cloud |
 
 ---
@@ -206,12 +206,18 @@ streamlit run app.py
 
 ## 📄 Data Source
 
-This project uses the **MIMIC-III Clinical Database** (v1.4), a freely available dataset of de-identified health records from Beth Israel Deaconess Medical Center. All patient IDs are synthetic and contain no real personal health information.
+This project uses the **[MIMIC-III Clinical Database Demo](https://physionet.org/content/mimiciii-demo/1.4/)** (v1.4), an open-access subset of 100 patients that PhysioNet publishes from the MIMIC-III Clinical Database. It does not use the full MIMIC-III database, which requires credentialed access.
 
-> Johnson, A., Pollard, T., & Mark, R. (2016). MIMIC-III Clinical Database. PhysioNet. https://doi.org/10.13026/C2XW26
+The records come from real intensive care patients at Beth Israel Deaconess Medical Center and were de-identified by the dataset's authors, including shifting dates into the future. 99 of the 100 patients have vitals files in `data/processed/` and can be run in the dashboard.
+
+The data in `data/` is made available under the [Open Data Commons Open Database License v1.0](https://www.physionet.org/content/mimiciii-demo/view-license/1.4/). The files in `data/processed/` are per-patient extracts of the demo's `CHARTEVENTS.csv`.
+
+> Johnson, A., Pollard, T., & Mark, R. (2019). MIMIC-III Clinical Database Demo (version 1.4). PhysioNet. https://doi.org/10.13026/C2HM2Q
+
+> Johnson, A. E. W., et al. (2016). MIMIC-III, a freely accessible critical care database. Scientific Data, 3, 160035.
 
 ---
 
 ## 📝 License
 
-This project is for academic and research purposes.
+This project is for academic and research purposes. The dataset has its own licence, described under Data Source.
