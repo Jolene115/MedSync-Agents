@@ -3,6 +3,24 @@ import pandas as pd
 import os
 from datetime import datetime, timedelta
 
+# Demo patients admitted more than once, pinned to the visit their case card describes
+# (subject_id -> hadm_id). Everyone else uses their latest admission.
+DEMO_ADMISSIONS = {
+    43881: 172454,  # Pulmonary embolism, Sept 2104 (a later visit was for a GI bleed)
+}
+
+# Chart rows left out of the pinned demo visits because they are not real readings.
+DEMO_EXCLUDED_ROWS = {
+    7346762,  # 43881: systolic BP of 0, seven minutes after a reading of 109
+}
+
+
+def select_admission(admissions, patient_id):
+    """Picks the admission to show from one patient's rows of ADMISSIONS.csv."""
+    pinned = admissions[admissions['hadm_id'] == DEMO_ADMISSIONS.get(int(patient_id))]
+    return admissions.iloc[-1] if pinned.empty else pinned.iloc[0]
+
+
 class MimicLoader:
     def __init__(self, data_dir="data"):
         self.data_dir = data_dir
@@ -41,6 +59,10 @@ class MimicLoader:
             df = pd.read_csv(file_path)
             # Ensure columns are lower case just in case
             df.columns = df.columns.str.lower()
+            # Keep a pinned demo patient's vitals to the same visit as their diagnosis
+            pinned_hadm = DEMO_ADMISSIONS.get(int(patient_id))
+            if pinned_hadm is not None:
+                df = df[(df['hadm_id'] == pinned_hadm) & ~df['row_id'].isin(DEMO_EXCLUDED_ROWS)].copy()
             df['charttime'] = pd.to_datetime(df['charttime'])
             df.sort_values('charttime', inplace=True)
             return df
@@ -207,8 +229,8 @@ class MimicLoader:
             if adm_record.empty or pat_record.empty:
                 return f"No records found for Patient {patient_id}"
                 
-            # Get latest admission if multiple
-            latest_adm = adm_record.iloc[-1]
+            # Latest admission, unless this is a pinned demo patient
+            admission = select_admission(adm_record, pid)
             patient_info = pat_record.iloc[0]
             
             # Calculate Age (Approximate)
@@ -216,8 +238,8 @@ class MimicLoader:
             # Here we just return the raw DOB for simplicity or calc if year is reasonable
             dob = patient_info.get('dob', 'Unknown')
             gender = patient_info.get('gender', 'Unknown')
-            diagnosis = latest_adm.get('diagnosis', 'Unknown')
-            admit_time = latest_adm.get('admittime', 'Unknown')
+            diagnosis = admission.get('diagnosis', 'Unknown')
+            admit_time = admission.get('admittime', 'Unknown')
             
             history_text = (
                 f"Patient ID: {patient_id}\n"
@@ -225,8 +247,8 @@ class MimicLoader:
                 f"Date of Birth: {dob}\n"
                 f"Admission Diagnosis: {diagnosis}\n"
                 f"Admission Time: {admit_time}\n"
-                f"Insurance: {latest_adm.get('insurance', 'Unknown')}\n"
-                f"Religion: {latest_adm.get('religion', 'Unknown')}\n"
+                f"Insurance: {admission.get('insurance', 'Unknown')}\n"
+                f"Religion: {admission.get('religion', 'Unknown')}\n"
             )
             return history_text
             

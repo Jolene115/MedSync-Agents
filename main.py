@@ -1,5 +1,6 @@
 import os
 from core.crew import HospitalSystem
+from core.human_review import build_report, find_changes
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -15,18 +16,18 @@ def main():
     print(f"\n[INFO] Starting Simulation for Patient: {patient_id}...\n")
     
     hospital_system = HospitalSystem()
-    initial_result = hospital_system.run_initial_phase(patient_id=patient_id)
+    ai_plan = str(hospital_system.run_initial_phase(patient_id=patient_id))
     
     print("\n[HITL] Pharmacist's Proposed Plan:")
-    print(initial_result)
-    override = input("\nEdit the plan or press Enter to approve as-is: ") or str(initial_result)
+    print(ai_plan)
+    reviewed_plan = input("\nEdit the plan or press Enter to approve as-is: ") or ai_plan
     
-    result = hospital_system.run_final_phase(patient_id=patient_id, human_input=override)
+    result = hospital_system.run_final_phase(patient_id=patient_id, ai_plan=ai_plan, reviewed_plan=reviewed_plan)
     
     print("\n\n########################")
     print("## FINAL COORDINATION RESULT ##")
     print("########################\n")
-    print(result)
+    print(build_report(find_changes(ai_plan, reviewed_plan), result))
 
 if __name__ == "__main__":
     main()

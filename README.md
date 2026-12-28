@@ -73,7 +73,7 @@ This means the AI **cannot bypass human judgment** — it is architecturally imp
 | **Vitals Trends** | Disease-adaptive charts (Resp Rate for Pneumonia, BP for STEMI, Temp for Sepsis) |
 | **Live Coordination Feed** | Real-time agent reasoning with expandable "Clinical Thinking" panels |
 | **Criticality Gauge** | Severity Score (0–10) with color-coded risk zones |
-| **Clinical Override** | Editable text area for human medication/severity adjustments |
+| **Clinical Override** | Editable text area for human medication/severity adjustments. The report lists the exact edits, or says the plan was approved unchanged |
 | **Downloadable Report** | Export the final coordination report as documentation |
 
 ---
