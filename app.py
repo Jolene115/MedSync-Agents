@@ -2,12 +2,14 @@ import streamlit as st
 import pandas as pd
 import os
 import re
+import html
 from datetime import datetime
 from dotenv import load_dotenv
 import plotly.express as px
 import plotly.graph_objects as go
 import json
-from data.mimic_loader import MimicLoader
+from data.mimic_loader import MimicLoader, select_admission
+from core.human_review import build_report, find_changes, format_changes, remove_ai_override_claims, review_header
 from tools.medical_tools import escalation_log
 
 # Load environment variables (API Key)
@@ -34,7 +36,7 @@ def get_all_patients_summary():
         if not adm_df.empty and 'subject_id' in adm_df.columns:
             records = adm_df[adm_df['subject_id'] == int(pid)]
             if not records.empty:
-                dx = records.iloc[-1].get('diagnosis', 'Unknown')
+                dx = select_admission(records, pid).get('diagnosis', 'Unknown')
             else:
                 dx = "Unknown Case"
         else:
@@ -892,13 +894,14 @@ CASE_LIBRARY = {
         "title": "Pulmonary Embolism",
         "severity_class": "severity-critical",
         "severity_label": "Critical",
-        "brief": "Patient with acute-onset dyspnea and pleuritic chest pain. Suspected pulmonary vascular "
-                 "occlusion requiring immediate anticoagulation protocol assessment "
-                 "and hemodynamic stabilization.",
+        "brief": "Male patient admitted as an emergency with an acute pulmonary embolism. "
+                 "Low oxygen and a fast heart rate on arrival, requiring immediate anticoagulation "
+                 "protocol assessment and hemodynamic stabilization.",
+        # First readings of the pinned visit (see DEMO_ADMISSIONS in data/mimic_loader.py)
         "vitals": [
-            ("SpO2 Dropping", True),
-            ("RR Elevated", True),
-            ("BP pending", False),
+            ("Arrival SpO2 80%", True),
+            ("Arrival HR 112", True),
+            ("Arrival BP 90/55", True),
         ],
     },
 }
@@ -1000,6 +1003,7 @@ if st.session_state.page_mode == "PREVIEW":
                 st.session_state.clinical_logs = []
                 st.session_state.decision_cards = []
                 st.session_state.pharmacist_plan = ""
+                st.session_state.reviewed_plan = ""
                 st.session_state.final_result = ""
                 st.session_state.completed_agents = []
                 st.rerun()
@@ -1031,6 +1035,7 @@ if st.session_state.page_mode == "PREVIEW":
             st.session_state.clinical_logs = []
             st.session_state.decision_cards = []
             st.session_state.pharmacist_plan = ""
+            st.session_state.reviewed_plan = ""
             st.session_state.final_result = ""
             st.session_state.completed_agents = []
             st.rerun()
@@ -1105,6 +1110,7 @@ else:
             st.session_state.clinical_logs = []
             st.session_state.decision_cards = []
             st.session_state.pharmacist_plan = ""
+            st.session_state.reviewed_plan = ""
             st.session_state.final_result = ""
             st.session_state.completed_agents = []
 
@@ -1134,6 +1140,8 @@ else:
         st.session_state.decision_cards = []
     if "pharmacist_plan" not in st.session_state:
         st.session_state.pharmacist_plan = ""
+    if "reviewed_plan" not in st.session_state:
+        st.session_state.reviewed_plan = ""
     if "final_result" not in st.session_state:
         st.session_state.final_result = ""
     if "completed_agents" not in st.session_state:
@@ -1152,9 +1160,9 @@ else:
 
     if "Error" not in history_str and "No records" not in history_str:
         history_lines = history_str.strip().split('\n')
-        history_dict = {line.split(': ')[0]: line.strip(line.split(': ')[0] + ': ') for line in history_lines if ': ' in line}
+        history_dict = {line.split(': ', 1)[0]: line.split(': ', 1)[1].strip() for line in history_lines if ': ' in line}
         raw_dx = history_dict.get('Admission Diagnosis', 'N/A')
-        clean_dx = raw_dx.strip().replace("PNEUMONI", "Pneumonia").title()
+        clean_dx = raw_dx.strip().title()
 
 
     # ═══════════════════════════════════════════════════════════════════════
@@ -1315,6 +1323,9 @@ else:
                 output_text = str(step_output)
 
         clean_output = str(output_text).replace('\\n', '\n').strip()
+
+        if agent_role == "Ward Coordinator":
+            clean_output = remove_ai_override_claims(clean_output)
 
         # Extract structured findings
         key_finding = extract_key_finding(clean_output)
@@ -1584,17 +1595,26 @@ else:
                 label_visibility="collapsed"
             )
 
+            has_edits = bool(find_changes(st.session_state.pharmacist_plan, reviewed_plan))
+            if has_edits:
+                st.caption("✏️ You have edited the plan. The report will list your exact changes.")
+            else:
+                st.caption("No edits yet. The report will say the AI plan was approved without changes.")
+
+            # Either button sends the text above. What the report says about the review comes
+            # from comparing that text with the AI plan, not from which button was clicked.
             hitl_cols = st.columns([1, 1])
             with hitl_cols[0]:
-                if st.button("✅ Approve & Escalate", type="primary", use_container_width=True):
-                    st.session_state.pharmacist_plan = reviewed_plan
-                    st.session_state.sim_state = "RUNNING_PHASE_2"
-                    st.rerun()
+                approve_clicked = st.button("✅ Approve & Escalate", type="primary", use_container_width=True)
             with hitl_cols[1]:
-                if st.button("✏️ Modify & Escalate", use_container_width=True):
-                    st.session_state.pharmacist_plan = reviewed_plan
-                    st.session_state.sim_state = "RUNNING_PHASE_2"
-                    st.rerun()
+                modify_clicked = st.button("✏️ Modify & Escalate", use_container_width=True)
+
+            if modify_clicked and not has_edits:
+                st.warning("You haven't changed the plan yet. Edit the text above first, or click Approve & Escalate.")
+            elif approve_clicked or modify_clicked:
+                st.session_state.reviewed_plan = reviewed_plan
+                st.session_state.sim_state = "RUNNING_PHASE_2"
+                st.rerun()
 
         # ── Run Phase 2 ──
         elif st.session_state.sim_state == "RUNNING_PHASE_2":
@@ -1604,7 +1624,8 @@ else:
                 final_result = system.run_final_phase(
                     patient_id=patient_id,
                     diagnosis=clean_dx,
-                    human_input=st.session_state.pharmacist_plan,
+                    ai_plan=st.session_state.pharmacist_plan,
+                    reviewed_plan=st.session_state.reviewed_plan,
                     step_callback=agent_step_callback
                 )
                 st.session_state.final_result = str(final_result)
@@ -1617,6 +1638,20 @@ else:
 
             st.markdown("---")
             st.markdown('<div class="section-header">📊 Final Clinical Orders</div>', unsafe_allow_html=True)
+
+            # What the human really changed, worked out by comparing the two plans
+            human_changes = find_changes(st.session_state.pharmacist_plan, st.session_state.reviewed_plan)
+            if human_changes:
+                changes_html = html.escape(format_changes(human_changes)).replace("\n", "<br/>")
+                st.markdown(f"""
+                <div class="decision-card">
+                    <strong>{review_header(human_changes)}</strong><br/><br/>
+                    {changes_html}
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                st.markdown(f'<div class="decision-card"><strong>{review_header(human_changes)}</strong></div>',
+                            unsafe_allow_html=True)
 
             # Render Escalation Decision Banner
             if escalation_log:
@@ -1684,13 +1719,17 @@ else:
                 else:
                     st.success(clean_final)
 
+            full_report = build_report(human_changes, final_result_str)
+
             # Create JSON Audit Trail
             audit_data = {
                 "patient_id": patient_id,
                 "timestamp": datetime.now().isoformat(),
                 "diagnosis": clean_dx,
-                "clinician_reviewed_plan": st.session_state.pharmacist_plan,
-                "final_ward_coordinator_output": final_result_str,
+                "ai_plan": st.session_state.pharmacist_plan,
+                "clinician_reviewed_plan": st.session_state.reviewed_plan,
+                "human_changes": human_changes,
+                "final_ward_coordinator_output": full_report,
                 "severity_score": severity_score
             }
             
@@ -1707,11 +1746,11 @@ else:
                 f"Diagnosis: {clean_dx}\n"
                 f"Severity Score: {severity_score}/10\n"
                 f"{'='*60}\n"
-                f"[HUMAN CLINICIAN OVERRIDE LOG]\n"
-                f"{st.session_state.pharmacist_plan}\n"
+                f"[PLAN AFTER HUMAN REVIEW]\n"
+                f"{st.session_state.reviewed_plan}\n"
                 f"{'='*60}\n"
                 f"[FINAL WARD COORDINATION ORDERS]\n"
-                f"{final_result_str}\n"
+                f"{full_report}\n"
             )
 
             st.download_button(
