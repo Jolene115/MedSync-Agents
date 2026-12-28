@@ -1263,6 +1263,12 @@ else:
     # ═══════════════════════════════════════════════════════════════════════
     # AGENT STEP CALLBACK — Structured Extraction
     # ═══════════════════════════════════════════════════════════════════════
+    # CrewAI runs this callback in a worker thread, where st.session_state is not available.
+    # So get the lists here, on Streamlit's own thread, and only change them in place below.
+    completed_agents = st.session_state.completed_agents
+    clinical_logs = st.session_state.clinical_logs
+    decision_cards = st.session_state.decision_cards
+
     def agent_step_callback(step_output):
         agent_role = "Medical Agent"
 
@@ -1315,8 +1321,8 @@ else:
         recommendation = extract_recommendation(clean_output)
 
         # Track completed agents
-        if agent_role not in st.session_state.completed_agents:
-            st.session_state.completed_agents.append(agent_role)
+        if agent_role not in completed_agents:
+            completed_agents.append(agent_role)
 
         log_entry = {
             "role": agent_role,
@@ -1328,7 +1334,7 @@ else:
             "key_finding": key_finding,
             "recommendation": recommendation,
         }
-        st.session_state.clinical_logs.append(log_entry)
+        clinical_logs.append(log_entry)
 
         # Create decision card data
         card = {
@@ -1342,8 +1348,7 @@ else:
             "action": action_log,
         }
         # Only add one card per role (last output wins)
-        st.session_state.decision_cards = [c for c in st.session_state.decision_cards if c["role"] != agent_role]
-        st.session_state.decision_cards.append(card)
+        decision_cards[:] = [c for c in decision_cards if c["role"] != agent_role] + [card]
 
 
     # ═══════════════════════════════════════════════════════════════════════
