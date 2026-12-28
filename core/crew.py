@@ -1,6 +1,16 @@
+from functools import partial
+
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
 from tools.medical_tools import vitals_tool, history_tool, escalation_tool, medication_tool
+
+def report_steps(agents, step_callback):
+    """Makes each agent call step_callback(agent_role, step_output). CrewAI does not say
+    which agent a step came from, and the text can mention other agents."""
+    if step_callback:
+        for agent in agents:
+            agent.step_callback = partial(step_callback, agent.role)
+
 
 class HospitalSystem:
     def __init__(self):
@@ -11,6 +21,7 @@ class HospitalSystem:
         nurse = self.agents.triage_nurse()
         specialist = self.agents.diagnostic_specialist()
         pharmacist = self.agents.clinical_pharmacist()
+        report_steps([nurse, specialist, pharmacist], step_callback)
 
         # 2. Define Tasks
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon.\n\nCRITICAL: You MUST end your response with exactly these two sections:\n### KEY FINDING:\n(One sentence summarizing the single most important clinical finding)\n### RECOMMENDATION:\n(One actionable sentence for the next clinician in the chain)"
@@ -46,7 +57,6 @@ class HospitalSystem:
             agents=[nurse, specialist, pharmacist],
             tasks=[monitor_task, diagnosis_task, pharmacy_task],
             process=Process.sequential,
-            step_callback=step_callback,
             verbose=True
         )
 
@@ -55,6 +65,7 @@ class HospitalSystem:
 
     def run_final_phase(self, patient_id, diagnosis="Unknown", human_input="", step_callback=None):
         coordinator = self.agents.ward_coordinator()
+        report_steps([coordinator], step_callback)
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon."
 
         # Task 4: Coordination
@@ -70,7 +81,6 @@ class HospitalSystem:
             agents=[coordinator],
             tasks=[coordination_task],
             process=Process.sequential,
-            step_callback=step_callback,
             verbose=True
         )
 

@@ -1269,25 +1269,7 @@ else:
     clinical_logs = st.session_state.clinical_logs
     decision_cards = st.session_state.decision_cards
 
-    def agent_step_callback(step_output):
-        agent_role = "Medical Agent"
-
-        # Role Resolution
-        thought_text = getattr(step_output, 'thought', getattr(step_output, 'log', '')).lower()
-        output_text_lower = getattr(step_output, 'output', '').lower()
-        combined_text = thought_text + " " + output_text_lower
-
-        if hasattr(step_output, 'agent') and hasattr(step_output.agent, 'role'):
-            agent_role = step_output.agent.role
-        elif any(kw in combined_text for kw in ["triage nurse", "monitor_vitals", "vitals report", "read_patient_vitals"]):
-            agent_role = "Triage Nurse"
-        elif any(kw in combined_text for kw in ["diagnostic specialist", "differential diagnosis", "diagnostic assessment", "read_patient_history"]):
-            agent_role = "Diagnostic Specialist"
-        elif any(kw in combined_text for kw in ["pharmacist", "check medication", "medication plan", "check_general_medications"]):
-            agent_role = "Clinical Pharmacist"
-        elif any(kw in combined_text for kw in ["ward coordinator", "severity score", "final action plan", "level of care"]):
-            agent_role = "Ward Coordinator"
-
+    def agent_step_callback(agent_role, step_output):
         icons = {"Triage Nurse": "🩺", "Diagnostic Specialist": "🧠", "Clinical Pharmacist": "💊", "Ward Coordinator": "📋"}
         icon = icons.get(agent_role, "🏥")
         stage_labels = {
