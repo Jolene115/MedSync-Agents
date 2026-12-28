@@ -2,6 +2,7 @@ from functools import partial
 
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
+from core.human_review import find_changes, format_changes, remove_ai_override_claims
 from tools.medical_tools import vitals_tool, history_tool, escalation_tool, medication_tool
 
 def report_steps(agents, step_callback):
@@ -63,14 +64,38 @@ class HospitalSystem:
         result = initial_crew.kickoff()
         return result
 
-    def run_final_phase(self, patient_id, diagnosis="Unknown", human_input="", step_callback=None):
+    def run_final_phase(self, patient_id, ai_plan, reviewed_plan, diagnosis="Unknown", step_callback=None):
+        """Finalizes the plan the human approved. Returns the coordinator's orders as text.
+        Who changed what is added to the report by core.human_review, not by the AI."""
+        changes = find_changes(ai_plan, reviewed_plan)
+        if changes:
+            review_summary = (
+                "The Human Consultant edited the AI plan. Their edits are listed here and are already "
+                f"included in the plan above:\n{format_changes(changes)}"
+            )
+        else:
+            review_summary = "The Human Consultant approved the AI plan without changing anything."
+
         coordinator = self.agents.ward_coordinator()
         report_steps([coordinator], step_callback)
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon."
 
         # Task 4: Coordination
         coordination_task = Task(
-            description=f'Task Contract: You are the Ward Coordinator. Your primary directive is to finalize the clinical coordination report for Patient {patient_id}.\n\nInstructions for Human-in-the-Loop Integration:\n1. You will be provided with the "Initial AI Plan" and the "Human Consultant\'s Directives" ({human_input}).\n2. You MUST prioritize the Human Consultant\'s directives over any previous agent outputs. If the human has modified a dosage, severity score, or allocation, you must adopt that change as the absolute truth.\n3. Your final report MUST start with the following header: \'✅ This report has been reviewed and modified by the Human Consultant.\'\n4. In your summary, explicitly state: \'Per human override, the [Medication/Severity/Allocation] was updated to [New Value].\'\n\n{format_rules}',
+            description=(
+                f"Task Contract: You are the Ward Coordinator. Your primary directive is to finalize the "
+                f"clinical coordination report for Patient {patient_id}.\n\n"
+                f"Plan reviewed by the Human Consultant:\n{reviewed_plan}\n\n"
+                f"Result of the human review:\n{review_summary}\n\n"
+                "Instructions:\n"
+                "1. Follow the reviewed plan exactly. If the human changed a dosage, severity score, or "
+                "allocation, adopt that change as the absolute truth.\n"
+                "2. If the reviewed plan gives a severity score, use it. If it does not, the score is your "
+                "own assessment, so never present it as the human's decision.\n"
+                "3. Do not write about the human review, approval, or any human override. The system adds "
+                "an exact record of the human's changes to the report.\n\n"
+                f"{format_rules}"
+            ),
             expected_output='Final action plan and resource/Level of Care allocation decision, including prescribed medication and a distinct Severity Score: X/10.',
             agent=coordinator,
             tools=[escalation_tool]
@@ -85,4 +110,4 @@ class HospitalSystem:
         )
 
         result = final_crew.kickoff()
-        return result
+        return remove_ai_override_claims(str(result))
