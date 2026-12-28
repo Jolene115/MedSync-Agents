@@ -1,17 +1,35 @@
 """Run from the repo root with: python -m pytest tests"""
 import json
 
-from core.human_review import build_report, find_changes, remove_ai_override_claims
+import pandas as pd
+import pytest
+from pydantic import ValidationError
+
+from core.audit import build_audit_record, save_audit_record
+from core.final_decision import FinalDecision
+from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
+from data.vitals_quality import LIMITS, check_vitals
 from tools.medical_tools import history_tool, vitals_tool
 
-SAVED_LOG = "logs/audit_patient_43881_20260405_153114.json"
+HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
+DECISION = FinalDecision(clinical_summary="Stable.", final_orders=["Heparin 60 U/kg IV"],
+                         disposition="ICU", severity_score=8)
 
+
+def readings(*rows):
+    """rows of (itemid, value, time)"""
+    return pd.DataFrame([
+        {"row_id": i, "itemid": item, "valuenum": value, "charttime": pd.Timestamp(f"2100-01-01 {time}")}
+        for i, (item, value, time) in enumerate(rows)
+    ])
+
+
+# ── Demo visit ──
 
 def test_embolism_demo_uses_the_embolism_visit():
-    loader = MimicLoader()
+    vitals = MimicLoader().get_patient_data("43881")
     assert "ACUTE PULMONARY EMBOLISM" in history_tool._run("43881")
-    vitals = loader.get_patient_data("43881")
     assert set(vitals["hadm_id"]) == {172454}
     # The first readings are the ones printed on the case card
     first = {i: vitals[vitals["itemid"] == i]["valuenum"].iloc[0] for i in (220277, 220045, 220179, 220180)}
@@ -23,29 +41,92 @@ def test_other_patients_still_use_their_latest_visit():
     assert "PNEUMONIA" in MimicLoader().get_patient_history("40124")
 
 
-def test_unchanged_plan_is_never_reported_as_an_override():
-    log = json.load(open(SAVED_LOG))
-    plan = log["clinician_reviewed_plan"]
-    changes = find_changes(plan, plan.replace("\n", "\r\n") + "\n")
-    assert changes == []
-    report = build_report(changes, remove_ai_override_claims(log["final_ward_coordinator_output"]))
-    assert "No changes were made" in report
-    assert "override" not in report.lower()
-    assert "modified by" not in report.lower()
-    assert "Pantoprazole 80mg" in report and "9/10" in report
+# ── Vitals checks ──
+
+@pytest.mark.parametrize("item, value", [
+    (SYSTOLIC, 0), (SYSTOLIC, -5), (SYSTOLIC, 11647), (HEART_RATE, 0), (HEART_RATE, -1), (SPO2, 0), (SPO2, 101),
+])
+def test_impossible_readings_are_left_out_and_recorded(item, value):
+    kept, record = check_vitals(readings((item, value, "10:00"), (HEART_RATE, 80, "10:00")))
+    assert list(kept["valuenum"]) == [80]
+    assert record["excluded_count"] == 1 and record["flagged"] == []
+    assert record["excluded"][0]["value"] == value
+
+
+def test_possible_readings_are_kept():
+    rows = [(SYSTOLIC, 1, "10:00"), (SYSTOLIC, 300, "10:00"), (SPO2, 1, "10:00"), (SPO2, 100, "10:00"),
+            (HEART_RATE, None, "10:00"), (RESP_RATE, 0, "10:00")]
+    kept, record = check_vitals(readings(*rows))
+    assert len(kept) == len(rows) and record["excluded"] == [] and record["flagged"] == []
+
+
+def test_zeros_in_several_vitals_are_flagged_not_hidden():
+    kept, record = check_vitals(readings((HEART_RATE, 0, "10:00"), (RESP_RATE, 0, "10:05")))
+    assert len(kept) == 2 and record["flagged_count"] == 1 and record["excluded_count"] == 0
+
+
+def test_two_blood_pressure_zeros_are_one_disconnected_cuff():
+    _, record = check_vitals(readings((SYSTOLIC, 0, "10:00"), (DIASTOLIC, 0, "10:00")))
+    assert record["excluded_count"] == 2 and record["flagged_count"] == 0
+
+
+def test_demo_data():
+    loader = MimicLoader()
+    record = loader.get_patient_data("43881").attrs["data_hygiene"]
+    assert [r["row_id"] for r in record["excluded"]] == [7346762]
+    # Charted minutes before this patient died
+    assert loader.get_patient_data("10036").attrs["data_hygiene"]["flagged_count"] == 1
+    assert "possible critical event" in vitals_tool._run("10036")
+
+
+# ── Review record ──
+
+@pytest.mark.parametrize("edit", [
+    lambda plan: plan.replace("\n", "\r\n"),
+    lambda plan: plan.replace("\n", "   \n") + "\n\n",
+    lambda plan: plan.replace("- ", "-  ").replace("\n", "\n\n"),
+    lambda plan: "\n\t" + plan,
+])
+def test_spacing_and_line_endings_are_not_edits(edit):
+    plan = "### PLAN\n- Heparin 80 U/kg\n- Monitor aPTT"
+    assert find_changes(plan, edit(plan)) == []
+    assert STATUS_APPROVED in build_report(find_changes(plan, edit(plan)), "Orders")
 
 
 def test_real_edits_are_listed_exactly():
     ai_plan = "- Heparin 80 U/kg\n- Aspirin 325mg\n- Monitor aPTT"
-    reviewed = "- Heparin 60 U/kg\n- Monitor aPTT\n- Severity: 9/10"
+    reviewed = "- Heparin 60 U/kg\n- Monitor aPTT\n- Severity: 9/10 <b>"
     changes = find_changes(ai_plan, reviewed)
-    assert {"before": "", "after": "- Severity: 9/10"} in changes
-    report = build_report(changes, "Orders")
-    for text in ("modified by the Human Consultant", "Heparin 80 U/kg", "Heparin 60 U/kg", "Aspirin 325mg"):
-        assert text in report
+    assert {"before": "", "after": "- Severity: 9/10 <b>"} in changes
+    report, table = build_report(changes, "Orders"), render_diff_table(changes)
+    for text in ("Heparin 80 U/kg", "Heparin 60 U/kg", "Aspirin 325mg"):
+        assert text in report and text in table
+    assert "Modified by the clinician" in report
+    assert "&lt;b&gt;" in table
 
 
-def test_removing_a_claim_keeps_clinical_content():
-    assert remove_ai_override_claims("- Heparin 5000 U (per human override)") == "- Heparin 5000 U"
-    text = "Per human override, the Dose was updated to 2.5 mg. Check INR daily."
-    assert remove_ai_override_claims(text) == "Check INR daily."
+# ── Final decision and audit log ──
+
+def test_final_decision_rejects_bad_values():
+    assert set(FinalDecision.model_fields) == {"clinical_summary", "final_orders", "disposition", "severity_score"}
+    for bad in ({"severity_score": 11}, {"disposition": "Home"}):
+        with pytest.raises(ValidationError):
+            FinalDecision(**{**DECISION.model_dump(), **bad})
+
+
+def test_ai_is_not_told_about_the_review():
+    schema = json.dumps(FinalDecision.model_json_schema()).lower()
+    for word in ("review", "human", "clinician", "override"):
+        assert word not in schema
+
+
+def test_audit_log_format(tmp_path):
+    hygiene = MimicLoader().get_patient_data("43881").attrs["data_hygiene"]
+    record = build_audit_record("43881", "Embolism", "- Heparin 80 U/kg", "- Heparin 60 U/kg", DECISION, hygiene)
+    saved = json.load(open(save_audit_record(record, tmp_path), encoding="utf-8"))
+    assert saved["ai_plan"] == "- Heparin 80 U/kg"
+    assert saved["reviewed_plan"] == "- Heparin 60 U/kg"
+    assert saved["changes"] == [{"before": "- Heparin 80 U/kg", "after": "- Heparin 60 U/kg"}]
+    assert saved["final_decision"] == DECISION.model_dump()
+    assert saved["data_hygiene"]["excluded_count"] == 1
+    assert saved["data_hygiene"]["limits"]["SpO2"] == list(LIMITS["SpO2"][:2])

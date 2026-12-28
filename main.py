@@ -22,12 +22,13 @@ def main():
     print(ai_plan)
     reviewed_plan = input("\nEdit the plan or press Enter to approve as-is: ") or ai_plan
     
-    result = hospital_system.run_final_phase(patient_id=patient_id, ai_plan=ai_plan, reviewed_plan=reviewed_plan)
+    decision = hospital_system.run_final_phase(patient_id=patient_id, reviewed_plan=reviewed_plan)
     
     print("\n\n########################")
     print("## FINAL COORDINATION RESULT ##")
     print("########################\n")
-    print(build_report(find_changes(ai_plan, reviewed_plan), result))
+    print(f"Severity Score: {decision.severity_score}/10\n")
+    print(build_report(find_changes(ai_plan, reviewed_plan), decision.orders_text()))
 
 if __name__ == "__main__":
     main()

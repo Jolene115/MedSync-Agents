@@ -43,9 +43,18 @@ class VitalsMonitorTool(BaseTool):
 
         vit_data = "\n".join(results)
 
+        hygiene = df.attrs["data_hygiene"]
+        data_checks = f"Data checks: {hygiene['excluded_count']} impossible readings were left out as sensor artifacts."
+        if hygiene["flagged"]:
+            data_checks += (
+                f" {hygiene['flagged_count']} zero readings from more than one vital at once were kept, last at "
+                f"{hygiene['flagged'][-1]['charttime']}. This may be a cardiac arrest, so report it as a possible critical event."
+            )
+
         return (
             f"Vitals scanning completed for patient {patient_id}.\n"
             f"Here are the most recent 10 records found:\n{vit_data}\n\n"
+            f"{data_checks}\n\n"
             f"Note to Agent: Please analyze these records for anomalies like missing expected vitals or abnormal values."
         )
 

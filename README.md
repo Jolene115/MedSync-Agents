@@ -73,7 +73,9 @@ This means the AI **cannot bypass human judgment** — it is architecturally imp
 | **Vitals Trends** | Disease-adaptive charts (Resp Rate for Pneumonia, BP for STEMI, Temp for Sepsis) |
 | **Live Coordination Feed** | Real-time agent reasoning with expandable "Clinical Thinking" panels |
 | **Criticality Gauge** | Severity Score (0–10) with color-coded risk zones |
-| **Clinical Override** | Editable text area for human medication/severity adjustments. The report lists the exact edits, or says the plan was approved unchanged |
+| **Clinical Override** | Editable text area for human medication/severity adjustments. The report shows the exact edits in a table, or says the plan was approved as proposed. Code compares the two plans, and the AI is not told about the review |
+| **Vitals Data Checks** | Impossible readings (such as a systolic BP of 0) are left out for every patient and listed. Zeros in several vitals at once are kept and flagged, because they may be a cardiac arrest |
+| **Audit Log** | One JSON file per case in `logs/` with `ai_plan`, `reviewed_plan`, `changes`, the final decision and the data checks |
 | **Downloadable Report** | Export the final coordination report as documentation |
 
 ---
@@ -83,15 +85,19 @@ This means the AI **cannot bypass human judgment** — it is architecturally imp
 ```
 app.py                       # Streamlit dashboard + HITL State Machine
 ├── core/
-│   └── crew.py              # Bifurcated CrewAI engine
+│   ├── crew.py              # Bifurcated CrewAI engine
 │                            #   └── run_initial_phase()  → Agents 1-3
-│                            #   └── run_final_phase()    → Agent 4 + human input
+│                            #   └── run_final_phase()    → Agent 4 + reviewed plan
+│   ├── final_decision.py    # Fields the Ward Coordinator must fill in
+│   ├── human_review.py      # Compares the AI plan with the reviewed plan
+│   └── audit.py             # Audit log format
 ├── agents/
 │   └── hospital_agents.py   # Agent role definitions
 ├── tools/
 │   └── medical_tools.py     # MIMIC-III data tools (vitals, history, meds)
 ├── data/
 │   ├── mimic_loader.py      # Dynamic patient data loader
+│   ├── vitals_quality.py    # Physiological limits for every patient
 │   ├── ADMISSIONS.csv       # 129 de-identified admissions (100 patients)
 │   ├── PATIENTS.csv         # Patient demographics
 │   └── processed/           # Per-patient vitals (99 files)
