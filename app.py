@@ -9,7 +9,7 @@ from data.mimic_loader import MimicLoader, select_admission
 from core.audit import build_audit_record, save_audit_record
 from core.final_decision import FinalDecision
 from core.human_review import build_report, find_changes, render_diff_table, review_status
-from tools.medical_tools import CHECKS_NOT_DONE, escalation_log
+from tools.medical_tools import CHECKS_NOT_DONE, escalation_log, medication_tool
 
 # Load environment variables (API Key)
 load_dotenv()
@@ -1581,6 +1581,9 @@ else:
 
             st.warning(f"**Not checked by the AI:** {'; '.join(CHECKS_NOT_DONE)}. The agents have no data for these, "
                        "so please check them before you approve, whatever the plan says.")
+            contraindications = medication_tool.contraindications(clean_dx)
+            if contraindications:
+                st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
 
             st.markdown("**📋 AI-Generated Medication Plan:**")
             reviewed_plan = st.text_area(
@@ -1664,6 +1667,9 @@ else:
                             unsafe_allow_html=True)
 
             st.warning(f"**Not checked by the AI (no data available):** {'; '.join(CHECKS_NOT_DONE)}")
+            contraindications = medication_tool.contraindications(clean_dx)
+            if contraindications:
+                st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
 
             # Render Escalation Decision Banner
             if escalation_log:
@@ -1727,7 +1733,10 @@ else:
                 else:
                     st.success(clean_final)
 
-            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE)
+            with st.expander("📋 Full plan after review (use this if the orders above leave anything out)"):
+                st.markdown(st.session_state.reviewed_plan)
+
+            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE, contraindications)
 
             # Enhanced Download String
             download_text = (

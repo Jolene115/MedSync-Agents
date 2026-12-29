@@ -4,6 +4,13 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
+# Only one drug from each group is given at a time. Any other must be an Alternative.
+ONE_AT_A_TIME = {
+    "injected blood thinners": ("heparin", "enoxaparin", "lmwh", "dalteparin", "fondaparinux"),
+    "oral blood thinners": ("warfarin", "rivaroxaban", "apixaban", "dabigatran", "edoxaban"),
+}
+
+
 class Order(BaseModel):
     order: str = Field(description="One order from the plan, with drug, dose, route and timing where the plan gives them.")
     status: Literal["Give now", "Alternative", "Later step", "Only if needed", "Monitoring"] = Field(description=(
@@ -29,7 +36,8 @@ class Order(BaseModel):
         details = [f"instead of {self.replaces.strip()}"] if self.status == "Alternative" else []
         if self.condition.strip():
             details.append(self.condition.strip())
-        return f"**{self.status}:** {self.order}" + (f" ({'; '.join(details)})" if details else "")
+        label = "Give now, if the safety checks are clear" if self.status == "Give now" else self.status
+        return f"**{label}:** {self.order}" + (f" ({'; '.join(details)})" if details else "")
 
 
 # CrewAI sends this class to the AI, docstring included, so notes about the review stay in
@@ -56,6 +64,34 @@ class FinalDecision(BaseModel):
         return (
             f"### Clinical Summary\n\n{self.clinical_summary}\n\n"
             f"### Final Orders\n\n{orders}\n\n"
-            f"### Contraindications and Dose Limits\n\n{contraindications}\n\n"
+            f"### Contraindications and Dose Limits in the Plan\n\n{contraindications}\n\n"
             f"### Disposition\n\n{self.disposition}"
         )
+
+
+def drugs_given_together(decision):
+    """Problems where two drugs that must never be combined are both ordered. The first drug
+    named in an order is the one it is for ("Warfarin, overlapping with heparin")."""
+    problems = []
+    for group, names in ONE_AT_A_TIME.items():
+        ordered = []
+        for order in decision.final_orders:
+            text = order.order.lower()
+            found = sorted((text.index(name), name) for names_ in ONE_AT_A_TIME.values() for name in names_ if name in text)
+            if order.status not in ("Alternative", "Monitoring") and found and found[0][1] in names:
+                drug = "enoxaparin" if found[0][1] == "lmwh" else found[0][1]
+                if drug not in ordered:
+                    ordered.append(drug)
+        if len(ordered) > 1:
+            problems.append(f"{' and '.join(ordered)} are both {group} and must not be given together")
+    return problems
+
+
+def check_final_decision(output):
+    """CrewAI guardrail: sends the answer back to the coordinator if it is not safe to use."""
+    if output.pydantic is None:
+        return False, "Return the final decision in the required format, with every field filled in."
+    problems = drugs_given_together(output.pydantic)
+    if problems:
+        return False, f"{'; '.join(problems)}. Keep the first one and mark the other as an Alternative that replaces it."
+    return True, output

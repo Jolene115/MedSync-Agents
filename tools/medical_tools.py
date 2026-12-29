@@ -225,13 +225,23 @@ class MedicationCheckTool(BaseTool):
         },
     }
 
-    def _run(self, diagnosis: str) -> str:
+    def find_protocol(self, diagnosis: str) -> str | None:
         diagnosis_lower = diagnosis.lower()
         for _key, entry in self.PROTOCOL_DB.items():
             if any(term in diagnosis_lower for term in entry["match"]):
                 return entry["protocol"]
+        return None
 
-        return (
+    def contraindications(self, diagnosis: str) -> str:
+        """The protocol's own contraindications, word for word. Shown by code, because in a real
+        run the AI turned "contraindicated" into "be cautious". Empty if there is no protocol."""
+        for line in (self.find_protocol(diagnosis) or "").splitlines():
+            if line.startswith("- Contraindications: "):
+                return line.removeprefix("- Contraindications: ")
+        return ""
+
+    def _run(self, diagnosis: str) -> str:
+        return self.find_protocol(diagnosis) or (
             f"No specific protocol found in formulary for '{diagnosis}'. "
             f"Recommend empiric supportive care and specialist consultation. "
             f"Consider broad-spectrum coverage if infectious etiology suspected."

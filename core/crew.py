@@ -2,7 +2,7 @@ from functools import partial
 
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
-from core.final_decision import FinalDecision
+from core.final_decision import FinalDecision, check_final_decision
 from tools.medical_tools import escalation_tool, medication_tool, tools_for_patient
 
 def report_steps(agents, step_callback):
@@ -93,7 +93,8 @@ class HospitalSystem:
             expected_output='The clinical summary, final orders including prescribed medication, contraindications, disposition, and severity score from 0 to 10.',
             agent=coordinator,
             tools=[escalation_tool],
-            output_pydantic=FinalDecision
+            output_pydantic=FinalDecision,
+            guardrail=check_final_decision
         )
 
         # Create Crew (Phase 2)

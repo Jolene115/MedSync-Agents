@@ -63,12 +63,15 @@ def format_changes(changes):
     return "\n\n".join(blocks)
 
 
-def build_report(changes, orders_text, checks_not_done):
-    """The full final report: the review status, what the human changed, the checks nobody did, then the orders."""
+def build_report(changes, orders_text, checks_not_done, protocol_contraindications):
+    """The full final report: the review status, what the human changed, the checks nobody did and the
+    protocol's contraindications, then the orders."""
     parts = [f"Clinician review: {review_status(changes)}"]
     if changes:
         parts.append(f"### Changes made by the clinician\n\n{format_changes(changes)}")
     missing = "\n".join(f"- {check}" for check in checks_not_done)
     parts.append(f"### Not checked by the AI (no data available)\n\n{missing}")
+    if protocol_contraindications:
+        parts.append(f"### Contraindications from the medication protocol\n\n{protocol_contraindications}")
     parts.append(orders_text)
     return "\n\n".join(parts)
