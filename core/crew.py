@@ -81,8 +81,11 @@ class HospitalSystem:
                 "1. Follow the plan exactly. Do not add, drop or change a medication, dose, severity score or "
                 "level of care that it gives.\n"
                 "2. If the plan gives a severity score or level of care, use it. If not, assess it yourself.\n"
-                "3. Log the decision with the escalation tool once.\n"
-                "4. Write only about the patient's care. Do not write about how the plan was made, reviewed, "
+                "3. Keep every choice and condition in the plan. If it offers a drug as an alternative, as a later step "
+                "or only in some cases, say so on that order. Drugs that replace each other must never look like they "
+                "are given together.\n"
+                "4. Log the decision with the escalation tool once.\n"
+                "5. Write only about the patient's care. Do not write about how the plan was made, reviewed, "
                 "approved or changed."
             ),
             expected_output='The clinical summary, final orders including prescribed medication, disposition, and severity score from 0 to 10.',

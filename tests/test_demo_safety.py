@@ -13,8 +13,13 @@ from data.vitals_quality import LIMITS, check_vitals
 from tools.medical_tools import history_tool, vitals_tool
 
 HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
-DECISION = FinalDecision(clinical_summary="Stable.", final_orders=["Heparin 60 U/kg IV"],
-                         disposition="ICU", severity_score=8)
+DECISION = FinalDecision(
+    clinical_summary="Stable.",
+    final_orders=[
+        {"order": "Heparin 60 U/kg IV", "status": "Give now", "condition": ""},
+        {"order": "Enoxaparin 1 mg/kg SC", "status": "Alternative", "condition": "instead of heparin, if stable"},
+    ],
+    disposition="ICU", severity_score=8)
 
 
 def readings(*rows):
@@ -112,6 +117,16 @@ def test_final_decision_rejects_bad_values():
     for bad in ({"severity_score": 11}, {"disposition": "Home"}):
         with pytest.raises(ValidationError):
             FinalDecision(**{**DECISION.model_dump(), **bad})
+
+
+def test_alternatives_never_look_like_orders_to_give_together():
+    text = DECISION.orders_text()
+    assert "- **Give now:** Heparin 60 U/kg IV\n" in text
+    assert "- **Alternative:** Enoxaparin 1 mg/kg SC (instead of heparin, if stable)" in text
+    for status in ("Alternative", "Later step", "Only if needed"):
+        with pytest.raises(ValidationError):
+            FinalDecision(**{**DECISION.model_dump(),
+                             "final_orders": [{"order": "Enoxaparin", "status": status, "condition": " "}]})
 
 
 def test_ai_is_not_told_about_the_review():
