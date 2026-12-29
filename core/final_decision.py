@@ -11,20 +11,25 @@ class Order(BaseModel):
         "Later step: follows an earlier treatment. Only if needed: depends on something happening first. "
         "Monitoring: a test or check."
     ))
+    replaces: str = Field(description="For an Alternative: the drug it is given instead of. Empty for every other status.")
     condition: str = Field(description=(
-        "When the order applies, as the plan says it, such as which drug it replaces, what it follows or what must "
-        "happen first. Empty only if there is no condition."
+        "When the order applies, as the plan says it, such as what it follows or what must happen first. "
+        "Empty only if there is no condition."
     ))
 
     @model_validator(mode="after")
-    def condition_is_given(self):
-        if self.status in ("Alternative", "Later step", "Only if needed") and not self.condition.strip():
+    def details_are_given(self):
+        if self.status == "Alternative" and not self.replaces.strip():
+            raise ValueError("an order with status 'Alternative' must name the drug it replaces")
+        if self.status in ("Later step", "Only if needed") and not self.condition.strip():
             raise ValueError(f"an order with status '{self.status}' needs a condition")
         return self
 
     def text(self):
-        condition = f" ({self.condition.strip()})" if self.condition.strip() else ""
-        return f"**{self.status}:** {self.order}{condition}"
+        details = [f"instead of {self.replaces.strip()}"] if self.status == "Alternative" else []
+        if self.condition.strip():
+            details.append(self.condition.strip())
+        return f"**{self.status}:** {self.order}" + (f" ({'; '.join(details)})" if details else "")
 
 
 # CrewAI sends this class to the AI, docstring included, so notes about the review stay in
@@ -32,6 +37,9 @@ class Order(BaseModel):
 class FinalDecision(BaseModel):
     clinical_summary: str = Field(description="Short summary of the patient's clinical state and main risks.")
     final_orders: list[Order] = Field(description="Every order in the plan, one per item.")
+    contraindications: list[str] = Field(description=(
+        "Every contraindication, dose limit and missing safety check in the plan, one per item. Empty list if there are none."
+    ))
     disposition: Literal["ICU", "Step-Down Unit", "General Ward"] = Field(description="Level of care for the patient.")
     severity_score: int = Field(description="Whole number from 0 (stable) to 10 (most critical).")
 
@@ -44,8 +52,10 @@ class FinalDecision(BaseModel):
 
     def orders_text(self):
         orders = "\n".join(f"- {order.text()}" for order in self.final_orders)
+        contraindications = "\n".join(f"- {item}" for item in self.contraindications) or "- None listed in the plan"
         return (
             f"### Clinical Summary\n\n{self.clinical_summary}\n\n"
             f"### Final Orders\n\n{orders}\n\n"
+            f"### Contraindications and Dose Limits\n\n{contraindications}\n\n"
             f"### Disposition\n\n{self.disposition}"
         )

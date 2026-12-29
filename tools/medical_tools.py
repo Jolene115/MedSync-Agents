@@ -227,6 +227,30 @@ class MedicationCheckTool(BaseTool):
         )
 
 
+class CurrentPatientVitalsTool(BaseTool):
+    name: str = "Monitor Vitals"
+    description: str = "Reads the most recent vital signs of the current patient. Takes no arguments."
+    patient_id: str
+
+    def _run(self) -> str:
+        return vitals_tool._run(self.patient_id)
+
+
+class CurrentPatientHistoryTool(BaseTool):
+    name: str = "Read Patient History"
+    description: str = "Reads the admission record of the current patient. Takes no arguments."
+    patient_id: str
+
+    def _run(self) -> str:
+        return history_tool._run(self.patient_id)
+
+
+def tools_for_patient(patient_id):
+    """(vitals tool, history tool) that can only read this patient. In real runs the AI
+    guessed a patient ID when its task did not give one, so it is not asked for one."""
+    return CurrentPatientVitalsTool(patient_id=str(patient_id)), CurrentPatientHistoryTool(patient_id=str(patient_id))
+
+
 # Export instances for agents to use
 vitals_tool = VitalsMonitorTool()
 history_tool = PatientHistoryTool()

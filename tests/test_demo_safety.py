@@ -10,15 +10,16 @@ from core.final_decision import FinalDecision
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
 from data.vitals_quality import LIMITS, check_vitals
-from tools.medical_tools import history_tool, vitals_tool
+from tools.medical_tools import history_tool, tools_for_patient, vitals_tool
 
 HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
 DECISION = FinalDecision(
     clinical_summary="Stable.",
     final_orders=[
-        {"order": "Heparin 60 U/kg IV", "status": "Give now", "condition": ""},
-        {"order": "Enoxaparin 1 mg/kg SC", "status": "Alternative", "condition": "instead of heparin, if stable"},
+        {"order": "Heparin 60 U/kg IV", "status": "Give now", "replaces": "", "condition": ""},
+        {"order": "Enoxaparin 1 mg/kg SC", "status": "Alternative", "replaces": "heparin", "condition": "if stable"},
     ],
+    contraindications=["Active hemorrhage"],
     disposition="ICU", severity_score=8)
 
 
@@ -44,6 +45,14 @@ def test_embolism_demo_uses_the_embolism_visit():
 
 def test_other_patients_still_use_their_latest_visit():
     assert "PNEUMONIA" in MimicLoader().get_patient_history("40124")
+
+
+def test_agents_can_only_look_up_the_current_patient():
+    vitals, history = tools_for_patient("43881")
+    assert "Patient ID: 43881" in history.run()
+    assert "patient 43881" in vitals.run()
+    for tool in (vitals, history):
+        assert tool.args_schema.model_json_schema().get("properties", {}) == {}
 
 
 # ── Vitals checks ──
@@ -113,7 +122,8 @@ def test_real_edits_are_listed_exactly():
 # ── Final decision and audit log ──
 
 def test_final_decision_rejects_bad_values():
-    assert set(FinalDecision.model_fields) == {"clinical_summary", "final_orders", "disposition", "severity_score"}
+    assert set(FinalDecision.model_fields) == {
+        "clinical_summary", "final_orders", "contraindications", "disposition", "severity_score"}
     for bad in ({"severity_score": 11}, {"disposition": "Home"}):
         with pytest.raises(ValidationError):
             FinalDecision(**{**DECISION.model_dump(), **bad})
@@ -122,11 +132,12 @@ def test_final_decision_rejects_bad_values():
 def test_alternatives_never_look_like_orders_to_give_together():
     text = DECISION.orders_text()
     assert "- **Give now:** Heparin 60 U/kg IV\n" in text
-    assert "- **Alternative:** Enoxaparin 1 mg/kg SC (instead of heparin, if stable)" in text
+    assert "- **Alternative:** Enoxaparin 1 mg/kg SC (instead of heparin; if stable)" in text
+    assert "- Active hemorrhage" in text
     for status in ("Alternative", "Later step", "Only if needed"):
         with pytest.raises(ValidationError):
             FinalDecision(**{**DECISION.model_dump(),
-                             "final_orders": [{"order": "Enoxaparin", "status": status, "condition": " "}]})
+                             "final_orders": [{"order": "Enoxaparin", "status": status, "replaces": "", "condition": " "}]})
 
 
 def test_ai_is_not_told_about_the_review():

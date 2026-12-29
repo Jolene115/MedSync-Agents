@@ -3,7 +3,7 @@ from functools import partial
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
 from core.final_decision import FinalDecision
-from tools.medical_tools import vitals_tool, history_tool, escalation_tool, medication_tool
+from tools.medical_tools import escalation_tool, medication_tool, tools_for_patient
 
 def report_steps(agents, step_callback):
     """Makes each agent call step_callback(agent_role, step_output). CrewAI does not say
@@ -25,6 +25,7 @@ class HospitalSystem:
         report_steps([nurse, specialist, pharmacist], step_callback)
 
         # 2. Define Tasks
+        vitals_tool, history_tool = tools_for_patient(patient_id)
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon.\n\nCRITICAL: You MUST end your response with exactly these two sections:\n### KEY FINDING:\n(One sentence summarizing the single most important clinical finding)\n### RECOMMENDATION:\n(One actionable sentence for the next clinician in the chain)"
 
         # Task 1: Monitoring
@@ -37,7 +38,7 @@ class HospitalSystem:
 
         # Task 2: Diagnosis
         diagnosis_task = Task(
-            description=f'As the Diagnostic Specialist, you must acknowledge the work done by the Triage Nurse. Read the diagnosis from ADMISSIONS.csv. Compare it to the Nurse\'s flags. Provide a Differential Diagnosis for this {diagnosis} case. Your output must be clear for the Pharmacist.\n\n{format_rules}',
+            description=f'As the Diagnostic Specialist, you must acknowledge the work done by the Triage Nurse for Subject {patient_id}. Read the diagnosis from the patient history. Compare it to the Nurse\'s flags. Provide a Differential Diagnosis for this {diagnosis} case. Your output must be clear for the Pharmacist.\n\n{format_rules}',
             expected_output='A definitive diagnostic assessment, a differential diagnosis ruling out other conditions, and a severity level (Low, Medium, High). MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=specialist,
             context=[monitor_task],
@@ -46,7 +47,7 @@ class HospitalSystem:
 
         # Task 3: Pharmacy Review
         pharmacy_task = Task(
-            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the patient\'s current vitals and history.\n\n{format_rules}',
+            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the current vitals and history of Subject {patient_id}. The history has no allergy, surgery or lab records. If a check needs information you do not have, or a lookup fails, say so clearly in the plan.\n\n{format_rules}',
             expected_output='A treatment plan outlining the prescribed medication, validated side effects context, dosage, and rationale considering the patient history. MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=pharmacist,
             context=[diagnosis_task],
@@ -84,11 +85,12 @@ class HospitalSystem:
                 "3. Keep every choice and condition in the plan. If it offers a drug as an alternative, as a later step "
                 "or only in some cases, say so on that order. Drugs that replace each other must never look like they "
                 "are given together.\n"
+                "   Copy every contraindication, dose limit and missing check from the plan into the contraindications.\n"
                 "4. Log the decision with the escalation tool once.\n"
                 "5. Write only about the patient's care. Do not write about how the plan was made, reviewed, "
                 "approved or changed."
             ),
-            expected_output='The clinical summary, final orders including prescribed medication, disposition, and severity score from 0 to 10.',
+            expected_output='The clinical summary, final orders including prescribed medication, contraindications, disposition, and severity score from 0 to 10.',
             agent=coordinator,
             tools=[escalation_tool],
             output_pydantic=FinalDecision
