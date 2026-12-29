@@ -1,17 +1,18 @@
 """Run from the repo root with: python -m pytest tests"""
 import glob
 import json
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 from pydantic import ValidationError
 
 from core.audit import build_audit_record, save_audit_record
-from core.final_decision import FinalDecision, drugs_given_together
+from core.final_decision import FinalDecision, drugs_given_together, final_decision_check, outdated_claims
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
 from data.vitals_quality import LIMITS, check_vitals
-from tools.medical_tools import CHECKS_NOT_DONE, history_tool, latest_vitals, medication_tool, tools_for_patient, vitals_tool
+from tools.medical_tools import CHECKS_NOT_DONE, history_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient, vitals_tool
 
 HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
 DECISION = FinalDecision(
@@ -173,6 +174,46 @@ def test_ai_is_not_told_about_the_review():
 def test_latest_vitals_come_from_the_last_reading():
     assert "Heart rate 95 bpm (26 Sep 14:00)" in latest_vitals("43881")
     assert latest_vitals("99999999") == "No vitals recorded"
+
+
+@pytest.mark.parametrize("summary, outdated", [
+    # From a real run on the live app, when the latest heart rate and SpO2 were both 95
+    ("Acute pulmonary embolism, evidenced by tachycardia and decreased oxygen saturation.", 2),
+    ("The patient is hypotensive.", 1),
+    ("Heart rate is 95 bpm and SpO2 is 95%.", 0),
+    ("Tachycardia earlier (111 bpm), now 95 bpm. At risk of hypotension.", 0),
+])
+def test_summary_is_compared_with_the_latest_vitals(summary, outdated):
+    assert len(outdated_claims(summary, latest_readings("43881"))) == outdated
+
+
+def test_true_abnormal_vitals_are_not_called_outdated():
+    now = {"Heart rate": (120, "bpm", None), "SpO2": (85, "%", None), "Systolic BP": (80, "mmHg", None)}
+    assert outdated_claims("Tachycardia, hypoxia and hypotension.", now) == []
+    assert outdated_claims("Tachycardia.", {}) == []
+
+
+def test_outdated_summary_is_sent_back_once_but_unsafe_orders_every_time():
+    def answer(**changes):
+        return SimpleNamespace(pydantic=FinalDecision(**{**DECISION.model_dump(), **changes}))
+    check = final_decision_check(latest_readings("43881"))
+    outdated = answer(clinical_summary="Marked tachycardia.")
+    ok, feedback = check(outdated)
+    assert not ok and "latest Heart rate is 95 bpm" in feedback
+    assert check(outdated)[0]
+    unsafe = answer(final_orders=[{"order": drug, "status": "Give now", "replaces": "", "condition": ""}
+                                  for drug in ("Heparin", "Enoxaparin")])
+    assert not check(unsafe)[0] and not check(unsafe)[0]
+
+
+@pytest.mark.parametrize("disposition, score, urgency", [
+    ("ICU", 8, "high"), ("ICU", 3, "high"), ("General Ward", 7, "high"),
+    ("Step-Down Unit", 2, "medium"), ("General Ward", 4, "medium"), ("General Ward", 3, "low"),
+])
+def test_urgency_colour_follows_the_final_decision(disposition, score, urgency):
+    decision = FinalDecision(**{**DECISION.model_dump(), "disposition": disposition, "severity_score": score})
+    assert decision.urgency() == urgency
+    assert decision.urgency(always_high=True) == "high"
 
 
 def test_sample_logs_match_the_current_format():

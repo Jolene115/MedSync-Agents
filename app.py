@@ -7,9 +7,9 @@ import plotly.express as px
 import plotly.graph_objects as go
 from data.mimic_loader import MimicLoader, select_admission
 from core.audit import build_audit_record, save_audit_record
-from core.final_decision import FinalDecision
+from core.final_decision import FinalDecision, outdated_claims
 from core.human_review import build_report, find_changes, render_diff_table, review_status
-from tools.medical_tools import CHECKS_NOT_DONE, escalation_log, latest_vitals, medication_tool
+from tools.medical_tools import CHECKS_NOT_DONE, latest_readings, latest_vitals, medication_tool
 
 # Load environment variables (API Key)
 load_dotenv()
@@ -1671,25 +1671,20 @@ else:
             if contraindications:
                 st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
 
-            # Render Escalation Decision Banner
-            if escalation_log:
-                latest_esc = escalation_log[-1]
-                esc_sev = latest_esc.get('severity', '').upper()
-                esc_rec = latest_esc.get('recommendation', '')
-                esc_rsn = latest_esc.get('reason', '')
-                
-                banner_color = "red" if ("ICU" in esc_rec.upper() or "HIGH" in esc_sev) else "green"
-                banner_icon = "🔴" if banner_color == "red" else "🟢"
-                
-                st.markdown(f"""
-                <div style="padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 500;
-                            background-color: {'#fee2e2' if banner_color == 'red' else '#dcfce7'};
-                            border-left: 5px solid {'#dc2626' if banner_color == 'red' else '#16a34a'};
-                            color: {'#991b1b' if banner_color == 'red' else '#166534'};">
-                    {banner_icon} <strong>ESCALATION DECISION: {esc_rec}</strong><br/>
-                    <span style="font-size: 14px; opacity: 0.9;">Priority: {esc_sev} | Reason: {esc_rsn}</span>
-                </div>
-                """, unsafe_allow_html=True)
+            # Escalation banner, from this patient's checked decision
+            urgency = decision.urgency(always_high="stemi" in clean_dx.lower())
+            icon, background, border, text_color = {
+                "high": ("🔴", "#fee2e2", "#dc2626", "#991b1b"),
+                "medium": ("🟠", "#fef3c7", "#d97706", "#92400e"),
+                "low": ("🟢", "#dcfce7", "#16a34a", "#166534"),
+            }[urgency]
+            st.markdown(f"""
+            <div style="padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 500;
+                        background-color: {background}; border-left: 5px solid {border}; color: {text_color};">
+                {icon} <strong>ESCALATION DECISION: {decision.disposition}</strong><br/>
+                <span style="font-size: 14px; opacity: 0.9;">Severity: {severity_score} / 10</span>
+            </div>
+            """, unsafe_allow_html=True)
 
             sev_col1, sev_col2 = st.columns([1, 2])
 
@@ -1725,11 +1720,13 @@ else:
 
             with sev_col2:
                 st.info(f"**Latest vitals (from the chart):** {latest_vitals(patient_id)}")
+                claims = outdated_claims(decision.clinical_summary, latest_readings(patient_id))
+                if claims:
+                    st.warning(f"**The AI summary does not match the latest vitals.** It says {'; '.join(claims)}.")
                 clean_final = decision.orders_text()
-                is_stemi = "stemi" in clean_dx.lower()
-                if severity_score >= 7 or is_stemi:
+                if urgency == "high":
                     st.error(clean_final)
-                elif severity_score >= 4:
+                elif urgency == "medium":
                     st.warning(clean_final)
                 else:
                     st.success(clean_final)
@@ -1738,7 +1735,7 @@ else:
                 st.markdown(st.session_state.reviewed_plan)
 
             full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE,
-                                       contraindications, latest_vitals(patient_id))
+                                       contraindications, latest_vitals(patient_id), claims)
 
             # Enhanced Download String
             download_text = (

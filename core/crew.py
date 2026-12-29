@@ -2,8 +2,8 @@ from functools import partial
 
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
-from core.final_decision import FinalDecision, check_final_decision
-from tools.medical_tools import escalation_tool, latest_vitals, medication_tool, tools_for_patient
+from core.final_decision import FinalDecision, final_decision_check
+from tools.medical_tools import escalation_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient
 
 def report_steps(agents, step_callback):
     """Makes each agent call step_callback(agent_role, step_output). CrewAI does not say
@@ -26,11 +26,15 @@ class HospitalSystem:
 
         # 2. Define Tasks
         vitals_tool, history_tool = tools_for_patient(patient_id)
+        vitals_now = (
+            f"Latest vitals: {latest_vitals(patient_id)}. Only call a vital abnormal now if its latest value is "
+            "abnormal. Give the time of any earlier value you mention."
+        )
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon.\n\nCRITICAL: You MUST end your response with exactly these two sections:\n### KEY FINDING:\n(One sentence summarizing the single most important clinical finding)\n### RECOMMENDATION:\n(One actionable sentence for the next clinician in the chain)"
 
         # Task 1: Monitoring
         monitor_task = Task(
-            description=f'As the Triage Nurse, begin by identifying yourself and stating your task: monitoring vitals for Subject {patient_id}. Analyze these vitals and flag any anomalies for the team. Do not assume a diagnosis.\n\n{format_rules}',
+            description=f'As the Triage Nurse, begin by identifying yourself and stating your task: monitoring vitals for Subject {patient_id}. Analyze these vitals and flag any anomalies for the team. Do not assume a diagnosis.\n\n{vitals_now}\n\n{format_rules}',
             expected_output='A report on the current vitals, identified trends, and any flagged anomalies based on a single tool reading. MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=nurse,
             tools=[vitals_tool]
@@ -38,7 +42,7 @@ class HospitalSystem:
 
         # Task 2: Diagnosis
         diagnosis_task = Task(
-            description=f'As the Diagnostic Specialist, you must acknowledge the work done by the Triage Nurse for Subject {patient_id}. Read the diagnosis from the patient history. Compare it to the Nurse\'s flags. Provide a Differential Diagnosis for this {diagnosis} case. Your output must be clear for the Pharmacist.\n\n{format_rules}',
+            description=f'As the Diagnostic Specialist, you must acknowledge the work done by the Triage Nurse for Subject {patient_id}. Read the diagnosis from the patient history. Compare it to the Nurse\'s flags. Provide a Differential Diagnosis for this {diagnosis} case. Your output must be clear for the Pharmacist.\n\n{vitals_now}\n\n{format_rules}',
             expected_output='A definitive diagnostic assessment, a differential diagnosis ruling out other conditions, and a severity level (Low, Medium, High). MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=specialist,
             context=[monitor_task],
@@ -47,7 +51,7 @@ class HospitalSystem:
 
         # Task 3: Pharmacy Review
         pharmacy_task = Task(
-            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the current vitals and history of Subject {patient_id}. The history tool lists what is not in the record. Say in the plan that those checks still have to be done by the clinician, and never suggest that they came back clear. If a lookup fails, say so.\n\n{format_rules}',
+            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the current vitals and history of Subject {patient_id}. The history tool lists what is not in the record. Say in the plan that those checks still have to be done by the clinician, and never suggest that they came back clear. If a lookup fails, say so.\n\n{vitals_now}\n\n{format_rules}',
             expected_output='A treatment plan outlining the prescribed medication, validated side effects context, dosage, and rationale considering the patient history. MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=pharmacist,
             context=[diagnosis_task],
@@ -91,14 +95,14 @@ class HospitalSystem:
                 "4. Log the decision with the escalation tool once.\n"
                 "5. Write only about the patient's care. Do not write about how the plan was made, reviewed, "
                 "approved or changed.\n"
-                "6. In the summary, use the latest vitals above. Do not add a clinical conclusion that is not in the "
-                "plan, such as calling the patient unstable."
+                "6. In the summary, use the latest vitals above, even where the plan describes earlier ones. "
+                "Do not add a clinical conclusion that is not in the plan, such as calling the patient unstable."
             ),
             expected_output='The clinical summary, final orders including prescribed medication, contraindications, disposition, and severity score from 0 to 10.',
             agent=coordinator,
             tools=[escalation_tool],
             output_pydantic=FinalDecision,
-            guardrail=check_final_decision
+            guardrail=final_decision_check(latest_readings(patient_id))
         )
 
         # Create Crew (Phase 2)
