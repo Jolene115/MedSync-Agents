@@ -9,12 +9,22 @@ loader = MimicLoader()
 # Shared escalation log — read by the Streamlit UI to render escalation decisions
 escalation_log = []
 
+# Safety information the agents have no data for. Code shows this at the review step, in the
+# report and in the audit log, because in a real run the AI wrote as if these were clear.
+CHECKS_NOT_DONE = [
+    "Allergies",
+    "Recent surgery",
+    "Bleeding history",
+    "Current medications",
+    "Lab results, including kidney function and platelets",
+]
+
 
 class VitalsMonitorTool(BaseTool):
     name: str = "Monitor Vitals"
     description: str = (
         "Reads the most recent vital signs records for a given patient_id. "
-        "Returns the last 10 readings regardless of the exact time, ensuring data is found."
+        "Returns the last 15 readings regardless of the exact time, ensuring data is found."
     )
 
     def _run(self, patient_id: str) -> str:
@@ -43,10 +53,20 @@ class VitalsMonitorTool(BaseTool):
 
         vit_data = "\n".join(results)
 
+        hygiene = df.attrs["data_hygiene"]
+        data_checks = f"Data checks: {hygiene['excluded_count']} impossible readings were left out as sensor artifacts."
+        if hygiene["flagged"]:
+            data_checks += (
+                f" {hygiene['flagged_count']} zero readings from more than one vital at once were kept, last at "
+                f"{hygiene['flagged'][-1]['charttime']}. This may be a cardiac arrest, so report it as a possible critical event."
+            )
+
         return (
             f"Vitals scanning completed for patient {patient_id}.\n"
-            f"Here are the most recent 10 records found:\n{vit_data}\n\n"
-            f"Note to Agent: Please analyze these records for anomalies like missing expected vitals or abnormal values."
+            f"Here are the {len(results)} most recent records found:\n{vit_data}\n\n"
+            f"{data_checks}\n\n"
+            f"Note to Agent: Please analyze these records for anomalies like missing expected vitals or abnormal values. "
+            f"The last reading of each vital is the current value. If you report an earlier one, give its time."
         )
 
 
@@ -205,17 +225,77 @@ class MedicationCheckTool(BaseTool):
         },
     }
 
-    def _run(self, diagnosis: str) -> str:
+    def find_protocol(self, diagnosis: str) -> str | None:
         diagnosis_lower = diagnosis.lower()
         for _key, entry in self.PROTOCOL_DB.items():
             if any(term in diagnosis_lower for term in entry["match"]):
                 return entry["protocol"]
+        return None
 
-        return (
+    def contraindications(self, diagnosis: str) -> str:
+        """The protocol's own contraindications, word for word. Shown by code, because in a real
+        run the AI turned "contraindicated" into "be cautious". Empty if there is no protocol."""
+        for line in (self.find_protocol(diagnosis) or "").splitlines():
+            if line.startswith("- Contraindications: "):
+                return line.removeprefix("- Contraindications: ")
+        return ""
+
+    def _run(self, diagnosis: str) -> str:
+        return self.find_protocol(diagnosis) or (
             f"No specific protocol found in formulary for '{diagnosis}'. "
             f"Recommend empiric supportive care and specialist consultation. "
             f"Consider broad-spectrum coverage if infectious etiology suspected."
         )
+
+
+class CurrentPatientVitalsTool(BaseTool):
+    name: str = "Monitor Vitals"
+    description: str = "Reads the most recent vital signs of the current patient. Takes no arguments."
+    patient_id: str
+
+    def _run(self) -> str:
+        return vitals_tool._run(self.patient_id)
+
+
+class CurrentPatientHistoryTool(BaseTool):
+    name: str = "Read Patient History"
+    description: str = "Reads the admission record of the current patient. Takes no arguments."
+    patient_id: str
+
+    def _run(self) -> str:
+        return (
+            f"{history_tool._run(self.patient_id)}\n"
+            f"NOT IN THIS RECORD: {'; '.join(CHECKS_NOT_DONE)}. Nobody has checked these. "
+            "Do not write that they are clear, absent or not a concern."
+        )
+
+
+def tools_for_patient(patient_id):
+    """(vitals tool, history tool) that can only read this patient. In real runs the AI
+    guessed a patient ID when its task did not give one, so it is not asked for one."""
+    return CurrentPatientVitalsTool(patient_id=str(patient_id)), CurrentPatientHistoryTool(patient_id=str(patient_id))
+
+
+LATEST_VITALS = {
+    "Heart rate": ((211, 220045), "bpm"),
+    "Systolic BP": ((51, 455, 220050, 220179), "mmHg"),
+    "SpO2": ((646, 220277), "%"),
+    "Respiratory rate": ((618, 220210), "/min"),
+    "Temperature": ((678, 223761), "°F"),
+}
+
+
+def latest_vitals(patient_id):
+    """The last reading of each vital with its time, as one line. Written by code, because in a
+    real run the AI summary used an earlier heart rate and said it suggested instability."""
+    df = loader.get_patient_data(patient_id)
+    parts = []
+    for name, (items, unit) in LATEST_VITALS.items():
+        rows = df[df["itemid"].isin(items) & df["valuenum"].notna()] if df is not None else ()
+        if len(rows):
+            last = rows.iloc[-1]
+            parts.append(f"{name} {last['valuenum']:g} {unit} ({last['charttime']:%d %b %H:%M})")
+    return "; ".join(parts) or "No vitals recorded"
 
 
 # Export instances for agents to use

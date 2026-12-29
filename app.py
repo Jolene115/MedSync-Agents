@@ -1,16 +1,15 @@
 import streamlit as st
 import pandas as pd
-import os
 import re
-import html
 from datetime import datetime
 from dotenv import load_dotenv
 import plotly.express as px
 import plotly.graph_objects as go
-import json
 from data.mimic_loader import MimicLoader, select_admission
-from core.human_review import build_report, find_changes, format_changes, remove_ai_override_claims, review_header
-from tools.medical_tools import escalation_log
+from core.audit import build_audit_record, save_audit_record
+from core.final_decision import FinalDecision
+from core.human_review import build_report, find_changes, render_diff_table, review_status
+from tools.medical_tools import CHECKS_NOT_DONE, escalation_log, latest_vitals, medication_tool
 
 # Load environment variables (API Key)
 load_dotenv()
@@ -1277,25 +1276,7 @@ else:
     clinical_logs = st.session_state.clinical_logs
     decision_cards = st.session_state.decision_cards
 
-    def agent_step_callback(step_output):
-        agent_role = "Medical Agent"
-
-        # Role Resolution
-        thought_text = getattr(step_output, 'thought', getattr(step_output, 'log', '')).lower()
-        output_text_lower = getattr(step_output, 'output', '').lower()
-        combined_text = thought_text + " " + output_text_lower
-
-        if hasattr(step_output, 'agent') and hasattr(step_output.agent, 'role'):
-            agent_role = step_output.agent.role
-        elif any(kw in combined_text for kw in ["triage nurse", "monitor_vitals", "vitals report", "read_patient_vitals"]):
-            agent_role = "Triage Nurse"
-        elif any(kw in combined_text for kw in ["diagnostic specialist", "differential diagnosis", "diagnostic assessment", "read_patient_history"]):
-            agent_role = "Diagnostic Specialist"
-        elif any(kw in combined_text for kw in ["pharmacist", "check medication", "medication plan", "check_general_medications"]):
-            agent_role = "Clinical Pharmacist"
-        elif any(kw in combined_text for kw in ["ward coordinator", "severity score", "final action plan", "level of care"]):
-            agent_role = "Ward Coordinator"
-
+    def agent_step_callback(agent_role, step_output):
         icons = {"Triage Nurse": "🩺", "Diagnostic Specialist": "🧠", "Clinical Pharmacist": "💊", "Ward Coordinator": "📋"}
         icon = icons.get(agent_role, "🏥")
         stage_labels = {
@@ -1323,9 +1304,6 @@ else:
                 output_text = str(step_output)
 
         clean_output = str(output_text).replace('\\n', '\n').strip()
-
-        if agent_role == "Ward Coordinator":
-            clean_output = remove_ai_override_claims(clean_output)
 
         # Extract structured findings
         key_finding = extract_key_finding(clean_output)
@@ -1436,6 +1414,20 @@ else:
 
         # ── Vitals Overview (Epic "Traffic Light" style) ──
         st.markdown('<div class="section-header">📊 Vitals Overview</div>', unsafe_allow_html=True)
+
+        if df_vitals is not None:
+            hygiene = df_vitals.attrs["data_hygiene"]
+            if hygiene["flagged"]:
+                st.warning(f"{hygiene['flagged_count']} zero readings came from more than one vital at once. "
+                           "This may be a cardiac arrest, so they were kept. Please check them.")
+            if hygiene["excluded"] or hygiene["flagged"]:
+                with st.expander(f"🧹 Data checks: {hygiene['excluded_count']} left out, {hygiene['flagged_count']} flagged"):
+                    for title, readings in (("Left out as sensor artifacts", hygiene["excluded"]),
+                                            ("Kept, please check", hygiene["flagged"])):
+                        if readings:
+                            st.markdown(f"**{title}**")
+                            st.dataframe(pd.DataFrame(readings)[["charttime", "vital", "value", "reason"]],
+                                         hide_index=True)
 
         # Collect vital statuses
         all_vital_statuses = []
@@ -1587,6 +1579,12 @@ else:
             </div>
             """, unsafe_allow_html=True)
 
+            st.warning(f"**Not checked by the AI:** {'; '.join(CHECKS_NOT_DONE)}. The agents have no data for these, "
+                       "so please check them before you approve, whatever the plan says.")
+            contraindications = medication_tool.contraindications(clean_dx)
+            if contraindications:
+                st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
+
             st.markdown("**📋 AI-Generated Medication Plan:**")
             reviewed_plan = st.text_area(
                 "Review, modify, or approve the plan below:",
@@ -1621,20 +1619,36 @@ else:
             with st.spinner("🔄 Phase 2: Ward Coordinator is finalizing resource allocation..."):
                 from core.crew import HospitalSystem
                 system = HospitalSystem()
-                final_result = system.run_final_phase(
+                decision = system.run_final_phase(
+                    patient_id=patient_id,
+                    reviewed_plan=st.session_state.reviewed_plan,
+                    step_callback=agent_step_callback
+                )
+                st.session_state.final_result = decision.model_dump()
+
+                # Show the coordinator's fields on its card instead of the raw output
+                for card in decision_cards:
+                    if card["role"] == "Ward Coordinator":
+                        card["key_finding"] = decision.clinical_summary
+                        card["recommendation"] = f"Disposition: {decision.disposition}"
+                        card["full_output"] = decision.orders_text()
+
+                # Saved here, once per case, because the page below runs again on every click
+                save_audit_record(build_audit_record(
                     patient_id=patient_id,
                     diagnosis=clean_dx,
                     ai_plan=st.session_state.pharmacist_plan,
                     reviewed_plan=st.session_state.reviewed_plan,
-                    step_callback=agent_step_callback
-                )
-                st.session_state.final_result = str(final_result)
+                    decision=decision,
+                    data_hygiene=df_vitals.attrs["data_hygiene"] if df_vitals is not None else None,
+                ))
                 st.session_state.sim_state = "FINALIZED"
                 st.rerun()
 
         # ── Final Results: Severity & Orders ──
         elif st.session_state.sim_state == "FINALIZED" and st.session_state.final_result:
-            final_result_str = st.session_state.final_result
+            decision = FinalDecision(**st.session_state.final_result)
+            severity_score = decision.severity_score
 
             st.markdown("---")
             st.markdown('<div class="section-header">📊 Final Clinical Orders</div>', unsafe_allow_html=True)
@@ -1642,16 +1656,20 @@ else:
             # What the human really changed, worked out by comparing the two plans
             human_changes = find_changes(st.session_state.pharmacist_plan, st.session_state.reviewed_plan)
             if human_changes:
-                changes_html = html.escape(format_changes(human_changes)).replace("\n", "<br/>")
                 st.markdown(f"""
                 <div class="decision-card">
-                    <strong>{review_header(human_changes)}</strong><br/><br/>
-                    {changes_html}
+                    <strong>✏️ {review_status(human_changes)}</strong><br/><br/>
+                    {render_diff_table(human_changes)}
                 </div>
                 """, unsafe_allow_html=True)
             else:
-                st.markdown(f'<div class="decision-card"><strong>{review_header(human_changes)}</strong></div>',
+                st.markdown(f'<div class="decision-card"><strong>✅ {review_status(human_changes)}</strong></div>',
                             unsafe_allow_html=True)
+
+            st.warning(f"**Not checked by the AI (no data available):** {'; '.join(CHECKS_NOT_DONE)}")
+            contraindications = medication_tool.contraindications(clean_dx)
+            if contraindications:
+                st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
 
             # Render Escalation Decision Banner
             if escalation_log:
@@ -1672,10 +1690,6 @@ else:
                     <span style="font-size: 14px; opacity: 0.9;">Priority: {esc_sev} | Reason: {esc_rsn}</span>
                 </div>
                 """, unsafe_allow_html=True)
-
-            # Extract severity
-            severity_match = re.search(r'(?:Severity Score|Severity)[\*:\s]*(\d+)', final_result_str, re.IGNORECASE)
-            severity_score = int(severity_match.group(1)) if severity_match else 5
 
             sev_col1, sev_col2 = st.columns([1, 2])
 
@@ -1710,7 +1724,8 @@ else:
                 st.metric(label="Severity Score", value=f"{severity_score} / 10")
 
             with sev_col2:
-                clean_final = re.sub(r'\*?Severity.*?\d+(?:/10)?\*?\n?', '', final_result_str, flags=re.IGNORECASE).strip()
+                st.info(f"**Latest vitals (from the chart):** {latest_vitals(patient_id)}")
+                clean_final = decision.orders_text()
                 is_stemi = "stemi" in clean_dx.lower()
                 if severity_score >= 7 or is_stemi:
                     st.error(clean_final)
@@ -1719,25 +1734,11 @@ else:
                 else:
                     st.success(clean_final)
 
-            full_report = build_report(human_changes, final_result_str)
+            with st.expander("📋 Full plan after review (use this if the orders above leave anything out)"):
+                st.markdown(st.session_state.reviewed_plan)
 
-            # Create JSON Audit Trail
-            audit_data = {
-                "patient_id": patient_id,
-                "timestamp": datetime.now().isoformat(),
-                "diagnosis": clean_dx,
-                "ai_plan": st.session_state.pharmacist_plan,
-                "clinician_reviewed_plan": st.session_state.reviewed_plan,
-                "human_changes": human_changes,
-                "final_ward_coordinator_output": full_report,
-                "severity_score": severity_score
-            }
-            
-            # Save to local logs/ directory
-            os.makedirs("logs", exist_ok=True)
-            log_filename = f"logs/audit_patient_{patient_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-            with open(log_filename, "w") as f:
-                json.dump(audit_data, f, indent=4)
+            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE,
+                                       contraindications, latest_vitals(patient_id))
 
             # Enhanced Download String
             download_text = (

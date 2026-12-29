@@ -1,0 +1,106 @@
+{
+    "patient_id": "43881",
+    "timestamp": "2026-12-29T21:03:48.639581",
+    "diagnosis": "Acute Pulmonary Embolism",
+    "ai_plan": "### MEDICATION PLAN FOR ACUTE PULMONARY EMBOLISM\n\n- **Anticoagulation Therapy**:\n  - **Initial Treatment**: Administer Heparin IV bolus of 80 U/kg, followed by a continuous infusion of 18 U/kg/hr. \n    - **Target**: Aim for aPTT of 60-80 seconds.\n  - **Alternative**: If the patient is hemodynamically stable, consider Enoxaparin (LMWH) at 1 mg/kg subcutaneously every 12 hours.\n  \n- **Transition to Oral Anticoagulation**:\n  - **Rivaroxaban**: Start at 15 mg PO twice daily for 21 days, then transition to 20 mg daily.\n  - **Warfarin**: Consider if bridging; target INR should be between 2-3.\n\n- **Management for Massive PE**:\n  - In case of hemodynamic instability, assess the need for tPA (Alteplase) at a dosage of 100 mg IV over 2 hours.\n\n### CONTRAINDICATIONS AND MONITORING\n- **Contraindications**: \n  - Anticoagulation is contraindicated in patients with active hemorrhage, those who have had recent surgery within the past 14 days, or in individuals with a history of heparin-induced thrombocytopenia (HIT).\n  - Reduce Enoxaparin dosage if creatinine clearance is less than 30 mL/min.\n\n- **Monitoring**:\n  - Regular monitoring is essential:\n    - aPTT every 6 hours for patients on Heparin.\n    - anti-Xa levels for patients receiving LMWH.\n    - INR for patients on Warfarin.\n\n### PATIENT HISTORY CONSIDERATIONS\n- The following pertinent information is **not available** in the patient record and needs further checking by the clinician:\n  - Allergies\n  - Recent surgery\n  - Bleeding history\n  - Current medications\n  - Lab results, including kidney function and platelets\n\n### KEY FINDING:\nThe elevated Heart Rate of 111.0 bpm noted at 1:00 PM signifies a critical aspect that warrants immediate attention.\n\n### RECOMMENDATION:\nNotify the attending physician to evaluate the patient's vital signs and history for appropriate management of Acute Pulmonary Embolism.",
+    "reviewed_plan": "### MEDICATION PLAN FOR ACUTE PULMONARY EMBOLISM\n\n- **Anticoagulation Therapy**:\n  - **Initial Treatment**: Administer Heparin IV bolus of 80 U/kg, followed by a continuous infusion of 18 U/kg/hr. \n    - **Target**: Aim for aPTT of 60-80 seconds.\n  - **Alternative**: If the patient is hemodynamically stable, consider Enoxaparin (LMWH) at 1 mg/kg subcutaneously every 12 hours.\n  \n- **Transition to Oral Anticoagulation**:\n  - **Rivaroxaban**: Start at 15 mg PO twice daily for 21 days, then transition to 20 mg daily.\n  - **Warfarin**: Consider if bridging; target INR should be between 2-3.\n\n- **Management for Massive PE**:\n  - In case of hemodynamic instability, assess the need for tPA (Alteplase) at a dosage of 100 mg IV over 2 hours.\n\n### CONTRAINDICATIONS AND MONITORING\n- **Contraindications**: \n  - Anticoagulation is contraindicated in patients with active hemorrhage, those who have had recent surgery within the past 14 days, or in individuals with a history of heparin-induced thrombocytopenia (HIT).\n  - Reduce Enoxaparin dosage if creatinine clearance is less than 30 mL/min.\n\n- **Monitoring**:\n  - Regular monitoring is essential:\n    - aPTT every 6 hours for patients on Heparin.\n    - anti-Xa levels for patients receiving LMWH.\n    - INR for patients on Warfarin.\n\n### PATIENT HISTORY CONSIDERATIONS\n- The following pertinent information is **not available** in the patient record and needs further checking by the clinician:\n  - Allergies\n  - Recent surgery\n  - Bleeding history\n  - Current medications\n  - Lab results, including kidney function and platelets\n\n### KEY FINDING:\nThe elevated Heart Rate of 111.0 bpm noted at 1:00 PM signifies a critical aspect that warrants immediate attention.\n\n### RECOMMENDATION:\nNotify the attending physician to evaluate the patient's vital signs and history for appropriate management of Acute Pulmonary Embolism.",
+    "changes": [],
+    "review_status": "Approved as proposed — no clinician edits",
+    "checks_not_done": [
+        "Allergies",
+        "Recent surgery",
+        "Bleeding history",
+        "Current medications",
+        "Lab results, including kidney function and platelets"
+    ],
+    "protocol_contraindications": "Anticoagulation contraindicated if active hemorrhage, recent surgery (< 14 days), or history of heparin-induced thrombocytopenia (HIT). Reduce LMWH dose if CrCl < 30 mL/min.",
+    "final_decision": {
+        "clinical_summary": "Patient 43881 is experiencing an acute pulmonary embolism with an elevated heart rate of 111 bpm, indicating potential hemodynamic instability. Immediate anticoagulation therapy is required to manage the risk of further embolic events.",
+        "final_orders": [
+            {
+                "order": "Administer Heparin IV bolus of 80 U/kg, followed by a continuous infusion of 18 U/kg/hr.",
+                "status": "Give now",
+                "replaces": "",
+                "condition": ""
+            },
+            {
+                "order": "Consider Enoxaparin (LMWH) at 1 mg/kg subcutaneously every 12 hours.",
+                "status": "Alternative",
+                "replaces": "Heparin",
+                "condition": "If the patient is hemodynamically stable"
+            },
+            {
+                "order": "Start Rivaroxaban at 15 mg PO twice daily for 21 days, then transition to 20 mg daily.",
+                "status": "Later step",
+                "replaces": "",
+                "condition": "Transition to oral anticoagulation"
+            },
+            {
+                "order": "Consider Warfarin; target INR should be between 2-3.",
+                "status": "Alternative",
+                "replaces": "Rivaroxaban",
+                "condition": "If bridging is needed"
+            },
+            {
+                "order": "Assess the need for tPA (Alteplase) at a dosage of 100 mg IV over 2 hours.",
+                "status": "Only if needed",
+                "replaces": "",
+                "condition": "In case of hemodynamic instability"
+            },
+            {
+                "order": "aPTT every 6 hours for patients on Heparin.",
+                "status": "Monitoring",
+                "replaces": "",
+                "condition": ""
+            },
+            {
+                "order": "anti-Xa levels for patients receiving LMWH.",
+                "status": "Monitoring",
+                "replaces": "",
+                "condition": ""
+            },
+            {
+                "order": "INR for patients on Warfarin.",
+                "status": "Monitoring",
+                "replaces": "",
+                "condition": ""
+            }
+        ],
+        "contraindications": [
+            "Anticoagulation is contraindicated in patients with active hemorrhage, those who have had recent surgery within the past 14 days, or in individuals with a history of heparin-induced thrombocytopenia (HIT).",
+            "Reduce Enoxaparin dosage if creatinine clearance is less than 30 mL/min.",
+            "The following pertinent information is not available in the patient record and needs further checking by the clinician: Allergies, Recent surgery, Bleeding history, Current medications, Lab results, including kidney function and platelets"
+        ],
+        "disposition": "ICU",
+        "severity_score": 8
+    },
+    "data_hygiene": {
+        "limits": {
+            "Heart Rate": [
+                1,
+                300
+            ],
+            "SpO2": [
+                1,
+                100
+            ],
+            "Blood Pressure": [
+                1,
+                300
+            ]
+        },
+        "excluded_count": 1,
+        "excluded": [
+            {
+                "row_id": 7346762,
+                "itemid": 220179,
+                "vital": "Blood Pressure",
+                "charttime": "2104-09-26T12:07:00",
+                "value": 0.0,
+                "reason": "Outside possible range 1-300"
+            }
+        ],
+        "flagged_count": 0,
+        "flagged": []
+    }
+}

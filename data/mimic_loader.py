@@ -2,16 +2,12 @@
 import pandas as pd
 import os
 from datetime import datetime, timedelta
+from data.vitals_quality import check_vitals
 
 # Demo patients admitted more than once, pinned to the visit their case card describes
 # (subject_id -> hadm_id). Everyone else uses their latest admission.
 DEMO_ADMISSIONS = {
     43881: 172454,  # Pulmonary embolism, Sept 2104 (a later visit was for a GI bleed)
-}
-
-# Chart rows left out of the pinned demo visits because they are not real readings.
-DEMO_EXCLUDED_ROWS = {
-    7346762,  # 43881: systolic BP of 0, seven minutes after a reading of 109
 }
 
 
@@ -38,7 +34,8 @@ class MimicLoader:
             return {}
 
     def get_patient_data(self, patient_id):
-        """Reads the processed vitals file for a specific patient. Dynamically extracts if missing."""
+        """Reads the processed vitals file for a specific patient. Dynamically extracts if missing.
+        Sensor artifacts are left out and listed in the result's .attrs['data_hygiene']."""
         file_path = os.path.join(self.processed_dir, f"patient_{patient_id}_vitals.csv")
         
         # If the file doesn't exist, try to extract it from raw data
@@ -62,9 +59,11 @@ class MimicLoader:
             # Keep a pinned demo patient's vitals to the same visit as their diagnosis
             pinned_hadm = DEMO_ADMISSIONS.get(int(patient_id))
             if pinned_hadm is not None:
-                df = df[(df['hadm_id'] == pinned_hadm) & ~df['row_id'].isin(DEMO_EXCLUDED_ROWS)].copy()
+                df = df[df['hadm_id'] == pinned_hadm].copy()
             df['charttime'] = pd.to_datetime(df['charttime'])
             df.sort_values('charttime', inplace=True)
+            df, hygiene = check_vitals(df)
+            df.attrs['data_hygiene'] = hygiene
             return df
         except FileNotFoundError:
             return None
