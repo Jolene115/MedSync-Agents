@@ -1,7 +1,7 @@
 import os
 from core.crew import HospitalSystem
 from core.human_review import build_report, find_changes
-from tools.medical_tools import CHECKS_NOT_DONE, medication_tool
+from tools.medical_tools import CHECKS_NOT_DONE, latest_vitals, medication_tool
 from data.mimic_loader import MimicLoader
 from dotenv import load_dotenv
 
@@ -38,7 +38,8 @@ def main():
     print("## FINAL COORDINATION RESULT ##")
     print("########################\n")
     print(f"Severity Score: {decision.severity_score}/10\n")
-    print(build_report(find_changes(ai_plan, reviewed_plan), decision.orders_text(), CHECKS_NOT_DONE, contraindications))
+    print(build_report(find_changes(ai_plan, reviewed_plan), decision.orders_text(), CHECKS_NOT_DONE,
+                       contraindications, latest_vitals(patient_id)))
 
 if __name__ == "__main__":
     main()

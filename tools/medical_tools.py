@@ -276,6 +276,28 @@ def tools_for_patient(patient_id):
     return CurrentPatientVitalsTool(patient_id=str(patient_id)), CurrentPatientHistoryTool(patient_id=str(patient_id))
 
 
+LATEST_VITALS = {
+    "Heart rate": ((211, 220045), "bpm"),
+    "Systolic BP": ((51, 455, 220050, 220179), "mmHg"),
+    "SpO2": ((646, 220277), "%"),
+    "Respiratory rate": ((618, 220210), "/min"),
+    "Temperature": ((678, 223761), "°F"),
+}
+
+
+def latest_vitals(patient_id):
+    """The last reading of each vital with its time, as one line. Written by code, because in a
+    real run the AI summary used an earlier heart rate and said it suggested instability."""
+    df = loader.get_patient_data(patient_id)
+    parts = []
+    for name, (items, unit) in LATEST_VITALS.items():
+        rows = df[df["itemid"].isin(items) & df["valuenum"].notna()] if df is not None else ()
+        if len(rows):
+            last = rows.iloc[-1]
+            parts.append(f"{name} {last['valuenum']:g} {unit} ({last['charttime']:%d %b %H:%M})")
+    return "; ".join(parts) or "No vitals recorded"
+
+
 # Export instances for agents to use
 vitals_tool = VitalsMonitorTool()
 history_tool = PatientHistoryTool()

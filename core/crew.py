@@ -3,7 +3,7 @@ from functools import partial
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
 from core.final_decision import FinalDecision, check_final_decision
-from tools.medical_tools import escalation_tool, medication_tool, tools_for_patient
+from tools.medical_tools import escalation_tool, latest_vitals, medication_tool, tools_for_patient
 
 def report_steps(agents, step_callback):
     """Makes each agent call step_callback(agent_role, step_output). CrewAI does not say
@@ -78,6 +78,7 @@ class HospitalSystem:
                 f"Task Contract: You are the Ward Coordinator. Your primary directive is to finalize the "
                 f"orders and level of care for Patient {patient_id}.\n\n"
                 f"Plan to finalize:\n{reviewed_plan}\n\n"
+                f"Latest vitals: {latest_vitals(patient_id)}\n\n"
                 "Instructions:\n"
                 "1. Follow the plan exactly. Do not add, drop or change a medication, dose, severity score or "
                 "level of care that it gives.\n"
@@ -85,10 +86,13 @@ class HospitalSystem:
                 "3. Keep every choice and condition in the plan. If it offers a drug as an alternative, as a later step "
                 "or only in some cases, say so on that order. Drugs that replace each other must never look like they "
                 "are given together.\n"
-                "   Copy every contraindication, dose limit and missing check from the plan into the contraindications.\n"
+                "   Copy every contraindication, dose limit and missing check from the plan into the contraindications. "
+                "Keep every monitoring target, such as a lab range.\n"
                 "4. Log the decision with the escalation tool once.\n"
                 "5. Write only about the patient's care. Do not write about how the plan was made, reviewed, "
-                "approved or changed."
+                "approved or changed.\n"
+                "6. In the summary, use the latest vitals above. Do not add a clinical conclusion that is not in the "
+                "plan, such as calling the patient unstable."
             ),
             expected_output='The clinical summary, final orders including prescribed medication, contraindications, disposition, and severity score from 0 to 10.',
             agent=coordinator,

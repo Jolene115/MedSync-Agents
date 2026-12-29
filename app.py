@@ -9,7 +9,7 @@ from data.mimic_loader import MimicLoader, select_admission
 from core.audit import build_audit_record, save_audit_record
 from core.final_decision import FinalDecision
 from core.human_review import build_report, find_changes, render_diff_table, review_status
-from tools.medical_tools import CHECKS_NOT_DONE, escalation_log, medication_tool
+from tools.medical_tools import CHECKS_NOT_DONE, escalation_log, latest_vitals, medication_tool
 
 # Load environment variables (API Key)
 load_dotenv()
@@ -1724,6 +1724,7 @@ else:
                 st.metric(label="Severity Score", value=f"{severity_score} / 10")
 
             with sev_col2:
+                st.info(f"**Latest vitals (from the chart):** {latest_vitals(patient_id)}")
                 clean_final = decision.orders_text()
                 is_stemi = "stemi" in clean_dx.lower()
                 if severity_score >= 7 or is_stemi:
@@ -1736,7 +1737,8 @@ else:
             with st.expander("📋 Full plan after review (use this if the orders above leave anything out)"):
                 st.markdown(st.session_state.reviewed_plan)
 
-            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE, contraindications)
+            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE,
+                                       contraindications, latest_vitals(patient_id))
 
             # Enhanced Download String
             download_text = (

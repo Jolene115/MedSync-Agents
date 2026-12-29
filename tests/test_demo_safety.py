@@ -1,4 +1,5 @@
 """Run from the repo root with: python -m pytest tests"""
+import glob
 import json
 
 import pandas as pd
@@ -10,7 +11,7 @@ from core.final_decision import FinalDecision, drugs_given_together
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
 from data.vitals_quality import LIMITS, check_vitals
-from tools.medical_tools import CHECKS_NOT_DONE, history_tool, medication_tool, tools_for_patient, vitals_tool
+from tools.medical_tools import CHECKS_NOT_DONE, history_tool, latest_vitals, medication_tool, tools_for_patient, vitals_tool
 
 HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
 DECISION = FinalDecision(
@@ -104,7 +105,7 @@ def test_demo_data():
 def test_spacing_and_line_endings_are_not_edits(edit):
     plan = "### PLAN\n- Heparin 80 U/kg\n- Monitor aPTT"
     assert find_changes(plan, edit(plan)) == []
-    assert STATUS_APPROVED in build_report(find_changes(plan, edit(plan)), "Orders", CHECKS_NOT_DONE, "")
+    assert STATUS_APPROVED in build_report(find_changes(plan, edit(plan)), "Orders", CHECKS_NOT_DONE, "", "HR 95")
 
 
 def test_real_edits_are_listed_exactly():
@@ -112,7 +113,7 @@ def test_real_edits_are_listed_exactly():
     reviewed = "- Heparin 60 U/kg\n- Monitor aPTT\n- Severity: 9/10 <b>"
     changes = find_changes(ai_plan, reviewed)
     assert {"before": "", "after": "- Severity: 9/10 <b>"} in changes
-    report, table = build_report(changes, "Orders", CHECKS_NOT_DONE, ""), render_diff_table(changes)
+    report, table = build_report(changes, "Orders", CHECKS_NOT_DONE, "", "HR 95"), render_diff_table(changes)
     for text in ("Heparin 80 U/kg", "Heparin 60 U/kg", "Aspirin 325mg"):
         assert text in report and text in table
     assert "Modified by the clinician" in report
@@ -158,7 +159,7 @@ def test_protocol_contraindications_are_word_for_word():
     text = medication_tool.contraindications("Acute Pulmonary Embolism")
     assert text.startswith("Anticoagulation contraindicated if active hemorrhage") and "(HIT)" in text
     assert text in medication_tool._run("Acute Pulmonary Embolism")
-    assert text in build_report([], "Orders", CHECKS_NOT_DONE, text)
+    assert text in build_report([], "Orders", CHECKS_NOT_DONE, text, "HR 95")
     assert medication_tool.contraindications("Sprained ankle") == ""
     assert "No specific protocol" in medication_tool._run("Sprained ankle")
 
@@ -169,8 +170,23 @@ def test_ai_is_not_told_about_the_review():
         assert word not in schema
 
 
+def test_latest_vitals_come_from_the_last_reading():
+    assert "Heart rate 95 bpm (26 Sep 14:00)" in latest_vitals("43881")
+    assert latest_vitals("99999999") == "No vitals recorded"
+
+
+def test_sample_logs_match_the_current_format():
+    record = build_audit_record("43881", "Embolism", "a", "b", DECISION, {})
+    logs = glob.glob("logs/audit_patient_*.json")
+    assert logs
+    for path in logs:
+        saved = json.load(open(path, encoding="utf-8"))
+        assert set(saved) == set(record)
+        FinalDecision(**saved["final_decision"])
+
+
 def test_missing_safety_checks_are_always_stated():
-    report = build_report([], "Orders", CHECKS_NOT_DONE, "")
+    report = build_report([], "Orders", CHECKS_NOT_DONE, "", "HR 95")
     assert "Not checked by the AI" in report and "- Allergies" in report
     _, history = tools_for_patient("43881")
     assert "NOT IN THIS RECORD: Allergies" in history.run()
