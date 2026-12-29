@@ -9,12 +9,22 @@ loader = MimicLoader()
 # Shared escalation log — read by the Streamlit UI to render escalation decisions
 escalation_log = []
 
+# Safety information the agents have no data for. Code shows this at the review step, in the
+# report and in the audit log, because in a real run the AI wrote as if these were clear.
+CHECKS_NOT_DONE = [
+    "Allergies",
+    "Recent surgery",
+    "Bleeding history",
+    "Current medications",
+    "Lab results, including kidney function and platelets",
+]
+
 
 class VitalsMonitorTool(BaseTool):
     name: str = "Monitor Vitals"
     description: str = (
         "Reads the most recent vital signs records for a given patient_id. "
-        "Returns the last 10 readings regardless of the exact time, ensuring data is found."
+        "Returns the last 15 readings regardless of the exact time, ensuring data is found."
     )
 
     def _run(self, patient_id: str) -> str:
@@ -53,9 +63,10 @@ class VitalsMonitorTool(BaseTool):
 
         return (
             f"Vitals scanning completed for patient {patient_id}.\n"
-            f"Here are the most recent 10 records found:\n{vit_data}\n\n"
+            f"Here are the {len(results)} most recent records found:\n{vit_data}\n\n"
             f"{data_checks}\n\n"
-            f"Note to Agent: Please analyze these records for anomalies like missing expected vitals or abnormal values."
+            f"Note to Agent: Please analyze these records for anomalies like missing expected vitals or abnormal values. "
+            f"The last reading of each vital is the current value. If you report an earlier one, give its time."
         )
 
 
@@ -242,7 +253,11 @@ class CurrentPatientHistoryTool(BaseTool):
     patient_id: str
 
     def _run(self) -> str:
-        return history_tool._run(self.patient_id)
+        return (
+            f"{history_tool._run(self.patient_id)}\n"
+            f"NOT IN THIS RECORD: {'; '.join(CHECKS_NOT_DONE)}. Nobody has checked these. "
+            "Do not write that they are clear, absent or not a concern."
+        )
 
 
 def tools_for_patient(patient_id):

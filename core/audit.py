@@ -4,6 +4,7 @@ import os
 from datetime import datetime
 
 from core.human_review import find_changes, review_status
+from tools.medical_tools import CHECKS_NOT_DONE
 
 
 def build_audit_record(patient_id, diagnosis, ai_plan, reviewed_plan, decision, data_hygiene=None):
@@ -17,6 +18,7 @@ def build_audit_record(patient_id, diagnosis, ai_plan, reviewed_plan, decision, 
         "reviewed_plan": reviewed_plan,
         "changes": changes,
         "review_status": review_status(changes),
+        "checks_not_done": CHECKS_NOT_DONE,
         "final_decision": decision.model_dump(),
         "data_hygiene": data_hygiene,
     }

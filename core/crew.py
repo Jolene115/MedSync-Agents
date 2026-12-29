@@ -47,7 +47,7 @@ class HospitalSystem:
 
         # Task 3: Pharmacy Review
         pharmacy_task = Task(
-            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the current vitals and history of Subject {patient_id}. The history has no allergy, surgery or lab records. If a check needs information you do not have, or a lookup fails, say so clearly in the plan.\n\n{format_rules}',
+            description=f'As the Clinical Pharmacist, you must acknowledge the work done by the Diagnostic Specialist. The Pharmacist\'s output is a MANDATORY prerequisite for the Ward Coordinator. Review the Specialist\'s diagnosis. Recommend a medication plan based on {diagnosis}. Crucial: Perform a safety check against the current vitals and history of Subject {patient_id}. The history tool lists what is not in the record. Say in the plan that those checks still have to be done by the clinician, and never suggest that they came back clear. If a lookup fails, say so.\n\n{format_rules}',
             expected_output='A treatment plan outlining the prescribed medication, validated side effects context, dosage, and rationale considering the patient history. MUST end with ### KEY FINDING: and ### RECOMMENDATION: sections.',
             agent=pharmacist,
             context=[diagnosis_task],

@@ -1,6 +1,7 @@
 import os
 from core.crew import HospitalSystem
 from core.human_review import build_report, find_changes
+from tools.medical_tools import CHECKS_NOT_DONE
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -20,6 +21,7 @@ def main():
     
     print("\n[HITL] Pharmacist's Proposed Plan:")
     print(ai_plan)
+    print(f"\n[NOT CHECKED BY THE AI] {'; '.join(CHECKS_NOT_DONE)}")
     reviewed_plan = input("\nEdit the plan or press Enter to approve as-is: ") or ai_plan
     
     decision = hospital_system.run_final_phase(patient_id=patient_id, reviewed_plan=reviewed_plan)
@@ -28,7 +30,7 @@ def main():
     print("## FINAL COORDINATION RESULT ##")
     print("########################\n")
     print(f"Severity Score: {decision.severity_score}/10\n")
-    print(build_report(find_changes(ai_plan, reviewed_plan), decision.orders_text()))
+    print(build_report(find_changes(ai_plan, reviewed_plan), decision.orders_text(), CHECKS_NOT_DONE))
 
 if __name__ == "__main__":
     main()

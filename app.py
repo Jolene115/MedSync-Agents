@@ -9,7 +9,7 @@ from data.mimic_loader import MimicLoader, select_admission
 from core.audit import build_audit_record, save_audit_record
 from core.final_decision import FinalDecision
 from core.human_review import build_report, find_changes, render_diff_table, review_status
-from tools.medical_tools import escalation_log
+from tools.medical_tools import CHECKS_NOT_DONE, escalation_log
 
 # Load environment variables (API Key)
 load_dotenv()
@@ -1579,6 +1579,9 @@ else:
             </div>
             """, unsafe_allow_html=True)
 
+            st.warning(f"**Not checked by the AI:** {'; '.join(CHECKS_NOT_DONE)}. The agents have no data for these, "
+                       "so please check them before you approve, whatever the plan says.")
+
             st.markdown("**📋 AI-Generated Medication Plan:**")
             reviewed_plan = st.text_area(
                 "Review, modify, or approve the plan below:",
@@ -1660,6 +1663,8 @@ else:
                 st.markdown(f'<div class="decision-card"><strong>✅ {review_status(human_changes)}</strong></div>',
                             unsafe_allow_html=True)
 
+            st.warning(f"**Not checked by the AI (no data available):** {'; '.join(CHECKS_NOT_DONE)}")
+
             # Render Escalation Decision Banner
             if escalation_log:
                 latest_esc = escalation_log[-1]
@@ -1722,7 +1727,7 @@ else:
                 else:
                     st.success(clean_final)
 
-            full_report = build_report(human_changes, decision.orders_text())
+            full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE)
 
             # Enhanced Download String
             download_text = (
