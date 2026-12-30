@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 # Initialize data loader
 loader = MimicLoader()
 
-# Shared escalation log — read by the Streamlit UI to render escalation decisions
+# Shared by every user and patient on the server, so never show it on a patient's page
 escalation_log = []
 
 # Safety information the agents have no data for. Code shows this at the review step, in the
@@ -285,17 +285,23 @@ LATEST_VITALS = {
 }
 
 
-def latest_vitals(patient_id):
-    """The last reading of each vital with its time, as one line. Written by code, because in a
-    real run the AI summary used an earlier heart rate and said it suggested instability."""
+def latest_readings(patient_id):
+    """The last reading of each vital, as {name: (value, unit, time)}."""
     df = loader.get_patient_data(patient_id)
-    parts = []
+    readings = {}
     for name, (items, unit) in LATEST_VITALS.items():
         rows = df[df["itemid"].isin(items) & df["valuenum"].notna()] if df is not None else ()
         if len(rows):
             last = rows.iloc[-1]
-            parts.append(f"{name} {last['valuenum']:g} {unit} ({last['charttime']:%d %b %H:%M})")
-    return "; ".join(parts) or "No vitals recorded"
+            readings[name] = (last["valuenum"], unit, last["charttime"])
+    return readings
+
+
+def latest_vitals(patient_id):
+    """The latest readings as one line. Written by code, because in a real run the AI summary
+    used an earlier heart rate and said it suggested instability."""
+    return "; ".join(f"{name} {value:g} {unit} ({time:%d %b %H:%M})"
+                     for name, (value, unit, time) in latest_readings(patient_id).items()) or "No vitals recorded"
 
 
 # Export instances for agents to use

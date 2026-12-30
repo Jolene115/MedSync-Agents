@@ -1,4 +1,5 @@
 """The Ward Coordinator's output, as fields instead of free text."""
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -9,6 +10,16 @@ ONE_AT_A_TIME = {
     "injected blood thinners": ("heparin", "enoxaparin", "lmwh", "dalteparin", "fondaparinux"),
     "oral blood thinners": ("warfarin", "rivaroxaban", "apixaban", "dabigatran", "edoxaban"),
 }
+
+
+# Words that say a vital is abnormal, and the readings for which that is not true now.
+VITAL_CLAIMS = {
+    "Heart rate": (r"tachycardi\w*|(elevated|high|raised|rapid|increased) heart rate", lambda value: value <= 100),
+    "SpO2": (r"hypox\w*|desaturat\w*|(decreased|low|reduced|declining|poor) (oxygen|o2|spo2)( saturation)?", lambda value: value >= 95),
+    "Systolic BP": (r"hypotens\w*|(decreased|low|reduced) (systolic|blood pressure|bp)", lambda value: value >= 90),
+}
+# Wording that makes such a sentence true: it is about the past, a risk, or says it is absent.
+NOT_A_CURRENT_CLAIM = r"\b(earlier|previous(ly)?|initial(ly)?|resolved|improved|was|were|had|risk|if|no|not|without)\b"
 
 
 class Order(BaseModel):
@@ -58,6 +69,14 @@ class FinalDecision(BaseModel):
             raise ValueError("severity_score must be from 0 to 10")
         return score
 
+    def urgency(self, always_high=False):
+        """"high", "medium" or "low", for the colours on the final page."""
+        if always_high or self.disposition == "ICU" or self.severity_score >= 7:
+            return "high"
+        if self.disposition == "Step-Down Unit" or self.severity_score >= 4:
+            return "medium"
+        return "low"
+
     def orders_text(self):
         orders = "\n".join(f"- {order.text()}" for order in self.final_orders)
         contraindications = "\n".join(f"- {item}" for item in self.contraindications) or "- None listed in the plan"
@@ -87,11 +106,41 @@ def drugs_given_together(decision):
     return problems
 
 
-def check_final_decision(output):
-    """CrewAI guardrail: sends the answer back to the coordinator if it is not safe to use."""
-    if output.pydantic is None:
-        return False, "Return the final decision in the required format, with every field filled in."
-    problems = drugs_given_together(output.pydantic)
-    if problems:
-        return False, f"{'; '.join(problems)}. Keep the first one and mark the other as an Alternative that replaces it."
-    return True, output
+def outdated_claims(summary, readings):
+    """Where the summary calls a vital abnormal but its latest reading is not. `readings` is
+    from tools.medical_tools.latest_readings. It looks for set phrases, so it can miss some."""
+    problems = []
+    for name, (words, is_normal) in VITAL_CLAIMS.items():
+        if name not in readings or not is_normal(readings[name][0]):
+            continue
+        for sentence in re.split(r"(?<=[.;])\s+", summary):
+            found = re.search(words, sentence, re.IGNORECASE)
+            if found and not re.search(NOT_A_CURRENT_CLAIM, sentence, re.IGNORECASE):
+                value, unit, _ = readings[name]
+                problems.append(f'"{found.group()}", but the latest {name} is {value:g} {unit}')
+                break
+    return problems
+
+
+def final_decision_check(readings):
+    """CrewAI guardrail: sends the answer back to the coordinator if it is not safe to use.
+    An outdated summary is sent back once. If it is still outdated, the page shows a warning,
+    because failing here would leave the clinician with no orders at all."""
+    summary_sent_back = False
+
+    def check(output):
+        nonlocal summary_sent_back
+        if output.pydantic is None:
+            return False, "Return the final decision in the required format, with every field filled in."
+        feedback = []
+        problems = drugs_given_together(output.pydantic)
+        if problems:
+            feedback.append(f"{'; '.join(problems)}. Keep the first one and mark the other as an Alternative that replaces it.")
+        claims = outdated_claims(output.pydantic.clinical_summary, readings)
+        if claims and not summary_sent_back:
+            summary_sent_back = True
+            feedback.append(f"The clinical summary says {'; '.join(claims)}. Describe the latest vitals in the summary. "
+                            "Keep the orders, level of care and severity score from the plan.")
+        return (False, " ".join(feedback)) if feedback else (True, output)
+
+    return check
