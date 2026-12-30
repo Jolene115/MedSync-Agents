@@ -225,13 +225,46 @@ def test_different_severity_levels_are_pointed_out(triage, ai, warned):
         assert f"{triage}/10" in text and f"{ai}/10" in text and "ICU" in text
 
 
+@pytest.mark.parametrize("triage, ai, disposition, warned", [
+    (8, 7, "Step-Down Unit", True),  # from a real run on the live app
+    (8, 8, "General Ward", True), (8, 7, "ICU", False), (5, 5, "Step-Down Unit", False),
+])
+def test_critical_score_without_icu_is_pointed_out(triage, ai, disposition, warned):
+    text = severity_warning(triage, FinalDecision(**{
+        **DECISION.model_dump(), "severity_score": ai, "disposition": disposition}))
+    assert text.startswith("Critical score without ICU") == warned
+    assert bool(text) == warned
+
+
+@pytest.mark.parametrize("text", ["Intensive Care Unit", "Medical ICU (MICU)", "Transfer to ICU", "icu"])
+def test_icu_can_only_be_written_one_way(text):
+    # So the ICU check cannot be fooled by other wording
+    with pytest.raises(ValidationError):
+        FinalDecision(**{**DECISION.model_dump(), "disposition": text})
+
+
+@pytest.mark.parametrize("triage, changes, expected", [
+    (8, {"severity_score": 7, "disposition": "Step-Down Unit"}, ["Critical score without ICU"]),
+    (8, {"severity_score": 6}, ["The severity scores do not agree"]),
+    (8, {"clinical_summary": "Marked tachycardia."}, ["The AI summary does not match"]),
+    (8, {}, []),
+])
+def test_audit_log_records_the_warnings(triage, changes, expected):
+    decision = FinalDecision(**{**DECISION.model_dump(), **changes})
+    record = build_audit_record("43881", "Embolism", "a", "a", decision, triage_score=triage)
+    assert record["triage_score"] == triage
+    assert len(record["warnings"]) == len(expected)
+    assert all(text.startswith(start) for text, start in zip(record["warnings"], expected))
+
+
 def test_sample_logs_match_the_current_format():
     record = build_audit_record("43881", "Embolism", "a", "b", DECISION, {})
     logs = glob.glob("logs/audit_patient_*.json")
     assert logs
     for path in logs:
         saved = json.load(open(path, encoding="utf-8"))
-        assert set(saved) == set(record)
+        # The sample is a real run from before these two fields were added, so it is left as it was
+        assert set(saved) | {"triage_score", "warnings"} == set(record)
         FinalDecision(**saved["final_decision"])
 
 

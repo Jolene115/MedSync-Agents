@@ -6,4 +6,6 @@ The app saves one JSON file here for each finished case (see `core/audit.py`).
 
 **Known problem in this sample:** the AI summary says a heart rate of 111 bpm suggests "potential hemodynamic instability". That was an earlier reading, and the last one was 95 bpm. The app now shows the latest vitals from the chart beside the summary, and gives them to the AI.
 
+This sample was made before `triage_score` and `warnings` were added to the log. Newer logs have both.
+
 Logs in the old format are in `archive/`.

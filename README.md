@@ -76,7 +76,7 @@ This means the AI **cannot bypass human judgment** — it is architecturally imp
 | **Clinical Override** | Editable text area for human medication/severity adjustments. The report shows the exact edits in a table, or says the plan was approved as proposed. Code compares the two plans, and the AI is not told about the review |
 | **Vitals Data Checks** | Impossible readings (such as a systolic BP of 0) are left out for every patient and listed. Zeros in several vitals at once are kept and flagged, because they may be a cardiac arrest |
 | **Missing Checks** | The review step, report and audit log always list safety checks the AI has no data for, such as allergies and lab results |
-| **Audit Log** | One JSON file per case in `logs/` with `ai_plan`, `reviewed_plan`, `changes`, the final decision and the data checks |
+| **Audit Log** | One JSON file per case in `logs/` with `ai_plan`, `reviewed_plan`, `changes`, the final decision, the triage score, any warnings shown and the data checks |
 | **Downloadable Report** | Export the final coordination report as documentation |
 
 ---
