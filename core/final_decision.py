@@ -112,8 +112,13 @@ def severity_level(score):
 
 def severity_warning(triage_score, decision):
     """Warning for when the triage score, which comes from fixed rules, and the AI's score are at
-    different levels. Empty if they agree. The AI's score can change from run to run."""
+    different levels, or both are critical but the AI did not choose ICU. Empty otherwise. The AI's
+    answer can change from run to run."""
     triage, ai = severity_level(triage_score), severity_level(decision.severity_score)
+    if triage == ai == "critical" and decision.disposition != "ICU":
+        return (f"Critical score without ICU. The rule-based triage score is {triage_score}/10 and the AI's score is "
+                f"{decision.severity_score}/10, but the AI chose {decision.disposition}. "
+                "Please check the patient and decide the level of care.")
     if triage == ai:
         return ""
     return (f"The severity scores do not agree. The rule-based triage score is {triage_score}/10 ({triage}), but the "

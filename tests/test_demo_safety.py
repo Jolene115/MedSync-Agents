@@ -225,6 +225,17 @@ def test_different_severity_levels_are_pointed_out(triage, ai, warned):
         assert f"{triage}/10" in text and f"{ai}/10" in text and "ICU" in text
 
 
+@pytest.mark.parametrize("triage, ai, disposition, warned", [
+    (8, 7, "Step-Down Unit", True),  # from a real run on the live app
+    (8, 8, "General Ward", True), (8, 7, "ICU", False), (5, 5, "Step-Down Unit", False),
+])
+def test_critical_score_without_icu_is_pointed_out(triage, ai, disposition, warned):
+    text = severity_warning(triage, FinalDecision(**{
+        **DECISION.model_dump(), "severity_score": ai, "disposition": disposition}))
+    assert text.startswith("Critical score without ICU") == warned
+    assert bool(text) == warned
+
+
 def test_sample_logs_match_the_current_format():
     record = build_audit_record("43881", "Embolism", "a", "b", DECISION, {})
     logs = glob.glob("logs/audit_patient_*.json")
