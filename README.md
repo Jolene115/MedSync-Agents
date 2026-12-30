@@ -126,10 +126,10 @@ Enter any Patient ID into the dashboard. Recommended demo cases:
 
 | Patient ID | Diagnosis | What to Look For |
 |---|---|---|
-| **40124** | Shortness of Breath | Resp Rate + SpO2 trends |
+| **40124** | Pneumonia | Resp Rate + SpO2 trends |
 | **40503** | STEMI (Heart Attack) | Heart Rate + BP, drug contraindications |
 | **10006** | Sepsis | Temperature + HR, broad-spectrum antibiotics |
-| **41976** | Pneumonia | Classic respiratory protocol |
+| **41976** | Respiratory Distress | Resp Rate + SpO2 trends, no matching drug protocol |
 | **43881** | Acute Pulmonary Embolism | Emergency escalation |
 
 <details>
@@ -137,13 +137,13 @@ Enter any Patient ID into the dashboard. Recommended demo cases:
 
 | ID | Diagnosis | ID | Diagnosis |
 |---|---|---|---|
-| 10006 | Sepsis | 40124 | Shortness of Breath |
+| 10006 | Sepsis | 40124 | Pneumonia |
 | 10011 | Hepatitis B | 40177 | Acute Cholangitis |
 | 10013 | Sepsis | 40204 | Fever; UTI |
 | 10017 | Humeral Fracture | 40277 | Syncope; Intracranial Hemorrhage |
 | 10019 | Alcoholic Hepatitis | 40286 | Left Hip OA |
 | 10026 | Stroke/TIA | 40304 | Mediastinal Adenopathy |
-| 10027 | Mitral Regurgitation; CAD/CABG | 40310 | Facial Numbness |
+| 10027 | Mitral Regurgitation; CAD/CABG | 40310 | Acromegaly; Burkitt's Lymphoma |
 | 10029 | Syncope | 40456 | Pneumonia |
 | 10032 | Right Humerus Fracture | 40503 | STEMI |
 | 10033 | Renal Failure; Hyperkalemia | 40595 | Tracheal Esophageal Fistula |
@@ -153,12 +153,12 @@ Enter any Patient ID into the dashboard. Recommended demo cases:
 | 10040 | Pulmonary Edema | 40687 | Abdominal Pain |
 | 10042 | Unstable Angina | 41795 | Asthma/COPD |
 | 10043 | Respiratory Distress | 41914 | Liver Transplant Complications |
-| 10044 | Metastatic Melanoma | 41976 | Pneumonia |
+| 10044 | Metastatic Melanoma | 41976 | Respiratory Distress |
 | 10045 | Fever | 41983 | S/P Fall |
 | 10046 | Brain Metastases | 42033 | Shortness of Breath |
 | 10056 | Sepsis | 42066 | Tracheal Stenosis |
-| 10059 | Variceal Bleed | 42075 | Inferior MI |
-| 10061 | Chest Pain | 42135 | Failure to Thrive |
+| 10059 | Lower GI Bleed | 42075 | Inferior MI |
+| 10061 | Chest Pain | 42135 | Hepatic Encephalopathy |
 | 10064 | Subdural Hematoma | 42199 | Chest Pain |
 | 10065 | Esophageal Cancer | 42231 | Renal Cancer |
 | 10067 | Motorcycle Accident | 42275 | Shortness of Breath |
@@ -166,11 +166,11 @@ Enter any Patient ID into the dashboard. Recommended demo cases:
 | 10074 | GI Bleed | 42292 | Pneumonia/Hypoglycemia |
 | 10076 | Lung Cancer | 42302 | Asthma/COPD Flare |
 | 10083 | Hypotension | 42321 | Failure to Thrive |
-| 10088 | Sepsis/Pneumonia | 42346 | Pneumonia |
+| 10088 | Urosepsis | 42346 | Volvulus |
 | 10089 | Basal Ganglia Bleed | 42367 | Seizure; Status Epilepticus |
 | 10090 | Overdose | 42412 | Hypoglycemia |
 | 10093 | Critical Aortic Stenosis | 42430 | Cerebrovascular Accident |
-| 10094 | Hypotension | 42458 | Pneumonia |
+| 10094 | Sepsis | 42458 | Pneumonia |
 | 10098 | Motor Vehicle Accident | 43735 | Hypotension |
 | 10101 | Tachypnea | 43746 | Metastatic Melanoma; Anemia |
 | 10102 | Chronic Leukemia | 43748 | Hypotension; Renal Failure |
@@ -180,9 +180,9 @@ Enter any Patient ID into the dashboard. Recommended demo cases:
 | 10112 | VF Arrest | 43870 | Stroke/TIA |
 | 10114 | Pulmonary Edema; MI | 43879 | Pleural Effusion |
 | 10117 | Fever | 43881 | Acute Pulmonary Embolism |
-| 10119 | Acute Cholecystitis | 43909 | Pneumonia |
+| 10119 | GI Bleed | 43909 | Pneumonia |
 | 10120 | Liver Failure | 43927 | CAD/CABG |
-| 10124 | Left Hip Fracture | 44083 | Esophageal Cancer |
+| 10124 | Congestive Heart Failure | 44083 | Pericardial Effusion |
 | 10126 | Liver Failure | 44154 | Altered Mental Status |
 | 10127 | Motor Vehicle Accident | 44212 | ARDS; Acute Renal Failure |
 | 10130 | Abscess | 44222 | Bradycardia |
