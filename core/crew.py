@@ -3,7 +3,8 @@ from functools import partial
 from crewai import Crew, Task, Process
 from agents.hospital_agents import HospitalAgents
 from core.final_decision import FinalDecision, final_decision_check
-from tools.medical_tools import escalation_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient
+from tools.medical_tools import (
+    first_vitals, escalation_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient)
 
 def report_steps(agents, step_callback):
     """Makes each agent call step_callback(agent_role, step_output). CrewAI does not say
@@ -27,8 +28,10 @@ class HospitalSystem:
         # 2. Define Tasks
         vitals_tool, history_tool = tools_for_patient(patient_id)
         vitals_now = (
-            f"Latest vitals: {latest_vitals(patient_id)}. Only call a vital abnormal now if its latest value is "
-            "abnormal. Give the time of any earlier value you mention."
+            f"First recorded vitals of this visit: {first_vitals(patient_id)}.\nLatest vitals: {latest_vitals(patient_id)}.\n"
+            "Only call a vital abnormal now if its latest value is abnormal. Give the time of any earlier value you "
+            "mention. Judge how serious the case is from the diagnosis, the first vitals and the latest vitals "
+            "together. Vitals that look better now do not by themselves make the case low risk."
         )
         format_rules = "Format Rules: Use clear Markdown headers (###) for each section. Use bullet points for vital readings. NEVER use escaped characters like \\n in your final answer; provide raw, readable text that a human doctor can immediately act upon.\n\nCRITICAL: You MUST end your response with exactly these two sections:\n### KEY FINDING:\n(One sentence summarizing the single most important clinical finding)\n### RECOMMENDATION:\n(One actionable sentence for the next clinician in the chain)"
 
@@ -82,11 +85,14 @@ class HospitalSystem:
                 f"Task Contract: You are the Ward Coordinator. Your primary directive is to finalize the "
                 f"orders and level of care for Patient {patient_id}.\n\n"
                 f"Plan to finalize:\n{reviewed_plan}\n\n"
+                f"First recorded vitals of this visit: {first_vitals(patient_id)}\n"
                 f"Latest vitals: {latest_vitals(patient_id)}\n\n"
                 "Instructions:\n"
                 "1. Follow the plan exactly. Do not add, drop or change a medication, dose, severity score or "
                 "level of care that it gives.\n"
-                "2. If the plan gives a severity score or level of care, use it. If not, assess it yourself.\n"
+                "2. If the plan gives a severity score or level of care, use it. If not, assess it "
+                "from the diagnosis, the first vitals and the latest vitals together. Vitals that look better now do "
+                "not by themselves make the case low risk.\n"
                 "3. Keep every choice and condition in the plan. If it offers a drug as an alternative, as a later step "
                 "or only in some cases, say so on that order. Drugs that replace each other must never look like they "
                 "are given together.\n"

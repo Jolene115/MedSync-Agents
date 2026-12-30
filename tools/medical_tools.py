@@ -285,23 +285,42 @@ LATEST_VITALS = {
 }
 
 
-def latest_readings(patient_id):
-    """The last reading of each vital, as {name: (value, unit, time)}."""
+def _readings_at(patient_id, position):
+    """One reading of each vital (0 is the first, -1 the last), as {name: (value, unit, time)}.
+    Only from the visit of the last reading, because a file can hold several visits."""
     df = loader.get_patient_data(patient_id)
+    if df is not None and len(df):
+        df = df[df["hadm_id"] == df["hadm_id"].iloc[-1]]
     readings = {}
     for name, (items, unit) in LATEST_VITALS.items():
         rows = df[df["itemid"].isin(items) & df["valuenum"].notna()] if df is not None else ()
         if len(rows):
-            last = rows.iloc[-1]
-            readings[name] = (last["valuenum"], unit, last["charttime"])
+            row = rows.iloc[position]
+            readings[name] = (row["valuenum"], unit, row["charttime"])
     return readings
+
+
+def _as_line(readings):
+    return "; ".join(f"{name} {value:g} {unit} ({time:%d %b %H:%M})"
+                     for name, (value, unit, time) in readings.items()) or "No vitals recorded"
+
+
+def latest_readings(patient_id):
+    """The last reading of each vital, as {name: (value, unit, time)}."""
+    return _readings_at(patient_id, -1)
+
+
+def first_vitals(patient_id):
+    """The first reading of each vital in this visit, as one line. Given to the AI with the latest
+    ones: with only the latest, it sent an embolism patient to the General Ward in a real run.
+    Not called arrival vitals, because some visits have no readings for the first hours or days."""
+    return _as_line(_readings_at(patient_id, 0))
 
 
 def latest_vitals(patient_id):
     """The latest readings as one line. Written by code, because in a real run the AI summary
     used an earlier heart rate and said it suggested instability."""
-    return "; ".join(f"{name} {value:g} {unit} ({time:%d %b %H:%M})"
-                     for name, (value, unit, time) in latest_readings(patient_id).items()) or "No vitals recorded"
+    return _as_line(latest_readings(patient_id))
 
 
 # Export instances for agents to use
