@@ -1641,6 +1641,7 @@ else:
                     reviewed_plan=st.session_state.reviewed_plan,
                     decision=decision,
                     data_hygiene=df_vitals.attrs["data_hygiene"] if df_vitals is not None else None,
+                    triage_score=triage_severity,
                 ))
                 st.session_state.sim_state = "FINALIZED"
                 st.rerun()
