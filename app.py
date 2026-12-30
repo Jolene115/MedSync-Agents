@@ -1584,6 +1584,9 @@ else:
             contraindications = medication_tool.contraindications(clean_dx)
             if contraindications:
                 st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
+            no_protocol = medication_tool.no_protocol_warning(clean_dx)
+            if no_protocol:
+                st.warning(f"**{no_protocol}**", icon="⚠️")
 
             st.markdown("**📋 AI-Generated Medication Plan:**")
             reviewed_plan = st.text_area(
@@ -1671,6 +1674,9 @@ else:
             contraindications = medication_tool.contraindications(clean_dx)
             if contraindications:
                 st.warning(f"**Contraindications in the medication protocol:** {contraindications}")
+            no_protocol = medication_tool.no_protocol_warning(clean_dx)
+            if no_protocol:
+                st.warning(f"**{no_protocol}**", icon="⚠️")
 
             # Escalation banner, from this patient's checked decision
             urgency = decision.urgency(always_high="stemi" in clean_dx.lower())
@@ -1739,7 +1745,7 @@ else:
                 st.markdown(st.session_state.reviewed_plan)
 
             full_report = build_report(human_changes, decision.orders_text(), CHECKS_NOT_DONE,
-                                       contraindications, latest_vitals(patient_id), claims)
+                                       contraindications, latest_vitals(patient_id), claims, no_protocol)
 
             # Enhanced Download String
             download_text = (

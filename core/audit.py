@@ -15,6 +15,9 @@ def build_audit_record(patient_id, diagnosis, ai_plan, reviewed_plan, decision, 
     warnings = []
     if triage_score is not None and severity_warning(triage_score, decision):
         warnings.append(severity_warning(triage_score, decision))
+    no_protocol = medication_tool.no_protocol_warning(diagnosis)
+    if no_protocol:
+        warnings.append(no_protocol)
     claims = outdated_claims(decision.clinical_summary, latest_readings(patient_id))
     if claims:
         warnings.append(f"The AI summary does not match the latest vitals. It says {'; '.join(claims)}.")
