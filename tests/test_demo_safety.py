@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from core.audit import build_audit_record, save_audit_record
-from core.final_decision import FinalDecision, drugs_given_together, final_decision_check, outdated_claims
+from core.final_decision import FinalDecision, drugs_given_together, final_decision_check, outdated_claims, severity_warning
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
 from data.vitals_quality import LIMITS, check_vitals
@@ -214,6 +214,15 @@ def test_urgency_colour_follows_the_final_decision(disposition, score, urgency):
     decision = FinalDecision(**{**DECISION.model_dump(), "disposition": disposition, "severity_score": score})
     assert decision.urgency() == urgency
     assert decision.urgency(always_high=True) == "high"
+
+
+@pytest.mark.parametrize("triage, ai, warned", [(8, 6, True), (5, 8, True), (3, 4, True), (8, 8, False), (8, 7, False)])
+def test_different_severity_levels_are_pointed_out(triage, ai, warned):
+    # 8 and 6 are from a real run on the live app
+    text = severity_warning(triage, FinalDecision(**{**DECISION.model_dump(), "severity_score": ai}))
+    assert bool(text) == warned
+    if warned:
+        assert f"{triage}/10" in text and f"{ai}/10" in text and "ICU" in text
 
 
 def test_sample_logs_match_the_current_format():

@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from data.mimic_loader import MimicLoader, select_admission
 from core.audit import build_audit_record, save_audit_record
-from core.final_decision import FinalDecision, outdated_claims
+from core.final_decision import FinalDecision, outdated_claims, severity_warning
 from core.human_review import build_report, find_changes, render_diff_table, review_status
 from tools.medical_tools import CHECKS_NOT_DONE, latest_readings, latest_vitals, medication_tool
 
@@ -1682,9 +1682,12 @@ else:
             <div style="padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 500;
                         background-color: {background}; border-left: 5px solid {border}; color: {text_color};">
                 {icon} <strong>ESCALATION DECISION: {decision.disposition}</strong><br/>
-                <span style="font-size: 14px; opacity: 0.9;">Severity: {severity_score} / 10</span>
+                <span style="font-size: 14px; opacity: 0.9;">AI severity: {severity_score} / 10 | Triage score: {triage_severity} / 10</span>
             </div>
             """, unsafe_allow_html=True)
+            score_warning = severity_warning(triage_severity, decision)
+            if score_warning:
+                st.warning(f"⚠️ **{score_warning}**")
 
             sev_col1, sev_col2 = st.columns([1, 2])
 
@@ -1716,7 +1719,7 @@ else:
                     height=220
                 )
                 st.plotly_chart(fig_gauge, use_container_width=True)
-                st.metric(label="Severity Score", value=f"{severity_score} / 10")
+                st.metric(label="AI Severity Score", value=f"{severity_score} / 10")
 
             with sev_col2:
                 st.info(f"**Latest vitals (from the chart):** {latest_vitals(patient_id)}")
@@ -1742,7 +1745,9 @@ else:
                 f"MEDICAL COORDINATION REPORT - Patient {patient_id}\n"
                 f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
                 f"Diagnosis: {clean_dx}\n"
-                f"Severity Score: {severity_score}/10\n"
+                f"AI Severity Score: {severity_score}/10\n"
+                f"Rule-Based Triage Score: {triage_severity}/10\n"
+                f"{'WARNING: ' + score_warning + chr(10) if score_warning else ''}"
                 f"{'='*60}\n"
                 f"[PLAN AFTER HUMAN REVIEW]\n"
                 f"{st.session_state.reviewed_plan}\n"

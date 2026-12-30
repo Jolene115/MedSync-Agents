@@ -106,6 +106,21 @@ def drugs_given_together(decision):
     return problems
 
 
+def severity_level(score):
+    return "critical" if score >= 7 else "moderate" if score >= 4 else "low"
+
+
+def severity_warning(triage_score, decision):
+    """Warning for when the triage score, which comes from fixed rules, and the AI's score are at
+    different levels. Empty if they agree. The AI's score can change from run to run."""
+    triage, ai = severity_level(triage_score), severity_level(decision.severity_score)
+    if triage == ai:
+        return ""
+    return (f"The severity scores do not agree. The rule-based triage score is {triage_score}/10 ({triage}), but the "
+            f"AI's score is {decision.severity_score}/10 ({ai}), with {decision.disposition}. "
+            "Please check the patient and decide the level of care.")
+
+
 def outdated_claims(summary, readings):
     """Where the summary calls a vital abnormal but its latest reading is not. `readings` is
     from tools.medical_tools.latest_readings. It looks for set phrases, so it can miss some."""
