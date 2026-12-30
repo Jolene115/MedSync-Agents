@@ -19,7 +19,8 @@ VITAL_CLAIMS = {
     "Systolic BP": (r"hypotens\w*|(decreased|low|reduced) (systolic|blood pressure|bp)", lambda value: value >= 90),
 }
 # Wording that makes such a sentence true: it is about the past, a risk, or says it is absent.
-NOT_A_CURRENT_CLAIM = r"\b(earlier|previous(ly)?|initial(ly)?|resolved|improved|was|were|had|risk|if|no|not|without)\b"
+NOT_A_CURRENT_CLAIM = (r"\b(arrival|arrived|admission|presented|earlier|previous(ly)?|initial(ly)?|resolved|improved|"
+                       r"was|were|had|risk|if|no|not|without)\b")
 
 
 class Order(BaseModel):

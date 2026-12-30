@@ -12,7 +12,7 @@ from core.final_decision import FinalDecision, drugs_given_together, final_decis
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
 from data.mimic_loader import MimicLoader
 from data.vitals_quality import LIMITS, check_vitals
-from tools.medical_tools import CHECKS_NOT_DONE, history_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient, vitals_tool
+from tools.medical_tools import CHECKS_NOT_DONE, first_vitals, history_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient, vitals_tool
 
 HEART_RATE, SPO2, SYSTOLIC, DIASTOLIC, RESP_RATE = 220045, 220277, 220179, 220180, 220210
 DECISION = FinalDecision(
@@ -176,11 +176,28 @@ def test_latest_vitals_come_from_the_last_reading():
     assert latest_vitals("99999999") == "No vitals recorded"
 
 
+def test_first_vitals_come_from_the_first_reading():
+    text = first_vitals("43881")
+    for part in ("Heart rate 112 bpm", "Systolic BP 90 mmHg", "SpO2 80 %"):
+        assert part in text
+    assert first_vitals("99999999") == "No vitals recorded"
+
+
+def test_first_and_latest_vitals_are_from_the_same_visit():
+    # This file holds several visits, from February to August
+    df = MimicLoader().get_patient_data("40124")
+    assert df["hadm_id"].nunique() > 1
+    visit = df[df["hadm_id"] == df["hadm_id"].iloc[-1]]
+    assert all(time >= visit["charttime"].min() for _, _, time in latest_readings("40124").values())
+    assert "Feb" not in first_vitals("40124")
+
+
 @pytest.mark.parametrize("summary, outdated", [
     # From a real run on the live app, when the latest heart rate and SpO2 were both 95
     ("Acute pulmonary embolism, evidenced by tachycardia and decreased oxygen saturation.", 2),
     ("The patient is hypotensive.", 1),
     ("Heart rate is 95 bpm and SpO2 is 95%.", 0),
+    ("Presented with tachycardia, hypoxia and hypotension on arrival. Heart rate is now 95 bpm.", 0),
     ("Tachycardia earlier (111 bpm), now 95 bpm. At risk of hypotension.", 0),
 ])
 def test_summary_is_compared_with_the_latest_vitals(summary, outdated):
