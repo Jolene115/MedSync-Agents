@@ -1202,7 +1202,7 @@ else:
     lab_indicators = {}
     if df_vitals is not None:
         pre_admit_time = history_dict.get('Admission Time') if history_dict else None
-        pre_future_time = datetime(2200, 1, 1)
+        pre_future_time = pd.Timestamp.max
         pre_history_df = loader.get_vitals_history(df_vitals, pre_future_time, lookback_hours=24, admit_time=pre_admit_time)
         if not pre_history_df.empty:
             pre_x_col = pre_history_df.attrs.get('x_axis_col', 'charttime')
@@ -1434,7 +1434,7 @@ else:
 
         if df_vitals is not None:
             admit_time = history_dict.get('Admission Time') if 'history_dict' in locals() else None
-            future_time = datetime(2200, 1, 1)
+            future_time = pd.Timestamp.max
             history_df = loader.get_vitals_history(df_vitals, future_time, lookback_hours=24, admit_time=admit_time)
 
             if not history_df.empty:

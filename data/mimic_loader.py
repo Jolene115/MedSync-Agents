@@ -4,10 +4,11 @@ import os
 from datetime import datetime, timedelta
 from data.vitals_quality import check_vitals
 
-# Demo patients admitted more than once, pinned to the visit their case card describes
-# (subject_id -> hadm_id). Everyone else uses their latest admission.
+# Patients pinned to one visit (subject_id -> hadm_id). Everyone else uses their latest admission.
+# The diagnosis, vitals and labs shown are always from the same visit.
 DEMO_ADMISSIONS = {
     43881: 172454,  # Pulmonary embolism, Sept 2104 (a later visit was for a GI bleed)
+    41976: 145024,  # Respiratory distress, May 2202 (the two later visits have no vitals in our data)
 }
 
 
@@ -56,10 +57,11 @@ class MimicLoader:
             df = pd.read_csv(file_path)
             # Ensure columns are lower case just in case
             df.columns = df.columns.str.lower()
-            # Keep a pinned demo patient's vitals to the same visit as their diagnosis
-            pinned_hadm = DEMO_ADMISSIONS.get(int(patient_id))
-            if pinned_hadm is not None:
-                df = df[df['hadm_id'] == pinned_hadm].copy()
+            # A file can hold several visits. Keep only the one the diagnosis comes from
+            admissions = pd.read_csv(os.path.join(self.data_dir, "ADMISSIONS.csv"))
+            admissions = admissions[admissions['subject_id'] == int(patient_id)]
+            if not admissions.empty:
+                df = df[df['hadm_id'] == select_admission(admissions, patient_id)['hadm_id']].copy()
             df['charttime'] = pd.to_datetime(df['charttime'])
             df.sort_values('charttime', inplace=True)
             df, hygiene = check_vitals(df)

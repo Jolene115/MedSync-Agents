@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from core.audit import build_audit_record, save_audit_record
 from core.final_decision import FinalDecision, drugs_given_together, final_decision_check, outdated_claims, severity_warning
 from core.human_review import STATUS_APPROVED, build_report, find_changes, render_diff_table
-from data.mimic_loader import MimicLoader
+from data.mimic_loader import MimicLoader, select_admission
 from data.vitals_quality import LIMITS, check_vitals
 from tools.medical_tools import CHECKS_NOT_DONE, first_vitals, history_tool, latest_readings, latest_vitals, medication_tool, tools_for_patient, vitals_tool
 
@@ -47,6 +47,25 @@ def test_embolism_demo_uses_the_embolism_visit():
 
 def test_other_patients_still_use_their_latest_visit():
     assert "PNEUMONIA" in MimicLoader().get_patient_history("40124")
+
+
+def test_every_patient_has_vitals_and_diagnosis_from_one_visit():
+    admissions = pd.read_csv("data/ADMISSIONS.csv")
+    files = glob.glob("data/processed/patient_*_vitals.csv")
+    assert files
+    for path in files:
+        patient_id = path.split("_")[1]
+        visit = select_admission(admissions[admissions["subject_id"] == int(patient_id)], patient_id)
+        assert set(MimicLoader().get_patient_data(patient_id)["hadm_id"]) == {visit["hadm_id"]}, patient_id
+
+
+def test_patient_41976_uses_the_latest_visit_that_has_vitals():
+    assert "RESPIRATORY DISTRESS" in history_tool._run("41976")
+    loader = MimicLoader()
+    vitals = loader.get_patient_data("41976")
+    assert set(vitals["charttime"].dt.year) == {2202}
+    # The dashboard used to ignore readings after the year 2200
+    assert not loader.get_vitals_history(vitals, pd.Timestamp.max).empty
 
 
 def test_agents_can_only_look_up_the_current_patient():
@@ -184,12 +203,8 @@ def test_first_vitals_come_from_the_first_reading():
 
 
 def test_first_and_latest_vitals_are_from_the_same_visit():
-    # This file holds several visits, from February to August
-    df = MimicLoader().get_patient_data("40124")
-    assert df["hadm_id"].nunique() > 1
-    visit = df[df["hadm_id"] == df["hadm_id"].iloc[-1]]
-    assert all(time >= visit["charttime"].min() for _, _, time in latest_readings("40124").values())
-    assert "Feb" not in first_vitals("40124")
+    # This patient's file holds visits from February and August
+    assert "Feb" not in first_vitals("40124") and "Aug" in first_vitals("40124")
 
 
 @pytest.mark.parametrize("summary, outdated", [

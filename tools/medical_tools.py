@@ -286,11 +286,8 @@ LATEST_VITALS = {
 
 
 def _readings_at(patient_id, position):
-    """One reading of each vital (0 is the first, -1 the last), as {name: (value, unit, time)}.
-    Only from the visit of the last reading, because a file can hold several visits."""
+    """One reading of each vital (0 is the first, -1 the last), as {name: (value, unit, time)}."""
     df = loader.get_patient_data(patient_id)
-    if df is not None and len(df):
-        df = df[df["hadm_id"] == df["hadm_id"].iloc[-1]]
     readings = {}
     for name, (items, unit) in LATEST_VITALS.items():
         rows = df[df["itemid"].isin(items) & df["valuenum"].notna()] if df is not None else ()
