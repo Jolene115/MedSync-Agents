@@ -240,6 +240,13 @@ class MedicationCheckTool(BaseTool):
                 return line.removeprefix("- Contraindications: ")
         return ""
 
+    def no_protocol_warning(self, diagnosis: str) -> str:
+        """A warning when no protocol fits the diagnosis, because the AI still gives doses. Empty otherwise."""
+        if self.find_protocol(diagnosis):
+            return ""
+        return ("No protocol matched this diagnosis, so the AI may have chosen the drugs and doses itself. "
+                "Please check every drug and dose against your hospital's guidelines.")
+
     def _run(self, diagnosis: str) -> str:
         return self.find_protocol(diagnosis) or (
             f"No specific protocol found in formulary for '{diagnosis}'. "

@@ -289,6 +289,15 @@ def test_audit_log_records_the_warnings(triage, changes, expected):
     assert all(text.startswith(start) for text, start in zip(record["warnings"], expected))
 
 
+def test_doses_without_a_protocol_are_flagged():
+    text = medication_tool.no_protocol_warning("Respiratory Distress")
+    assert text.startswith("No protocol matched")
+    assert medication_tool.no_protocol_warning("Acute Pulmonary Embolism") == ""
+    assert text in build_audit_record("41976", "Respiratory Distress", "a", "a", DECISION)["warnings"]
+    assert text in build_report([], "Orders", CHECKS_NOT_DONE, "", "HR 87", no_protocol=text)
+    assert "No protocol" not in build_report([], "Orders", CHECKS_NOT_DONE, "", "HR 95")
+
+
 def test_sample_logs_match_the_current_format():
     record = build_audit_record("43881", "Embolism", "a", "b", DECISION, {})
     logs = glob.glob("logs/audit_patient_*.json")
